@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * Panel rendering for the Model Test plugin (Persian UI).
+ * Panel rendering for the Model Test plugin (English UI).
  *
  * Pure presentation: reads the shared state through `env`, computes the live catalog view
  * from `env.liveModels()` (which calls `Models.List()` at render time) and calls `env.actions.*`.
@@ -12,30 +12,40 @@ const tasks = require("./tasks.js");
 const classify = require("./classify.js");
 const selection = require("./selection.js");
 
-const DIGITS = "۰۱۲۳۴۵۶۷۸۹";
-
 /** @param {string | number} value */
-function fa(value) {
-    return String(value).replace(/[0-9]/g, (d) => DIGITS[Number(d)]);
+function num(value) {
+    return String(value);
 }
 
 /** @param {number} ratio */
-function faPercent(ratio) {
-    return `${fa(Math.round(ratio * 100))}٪`;
+function percent(ratio) {
+    return `${Math.round(ratio * 100)}%`;
 }
 
-/** @param {number | null | undefined} ms */
+/**
+ * Formats a duration in milliseconds using compact English units, e.g. "1.2s", "45s", "2m 05s".
+ * @param {number | null | undefined} ms
+ */
 function fmtSeconds(ms) {
     if (ms == null || !Number.isFinite(ms)) {
         return "—";
     }
     const s = Math.max(0, ms) / 1000;
     if (s < 60) {
-        return `${fa(s < 10 ? s.toFixed(1) : Math.round(s))} ثانیه`;
+        return `${s < 10 ? s.toFixed(1) : Math.round(s)}s`;
     }
     const m = Math.floor(s / 60);
     const r = Math.round(s % 60);
-    return `${fa(m)}:${fa(String(r).padStart(2, "0"))} دقیقه`;
+    return `${m}m ${String(r).padStart(2, "0")}s`;
+}
+
+/**
+ * @param {number} count
+ * @param {string} singular
+ * @param {string} pluralForm
+ */
+function plural(count, singular, pluralForm) {
+    return count === 1 ? singular : pluralForm;
 }
 
 // ---------------------------------------------------------------------------
@@ -58,24 +68,24 @@ function fmtSeconds(ms) {
 
 /** @type {Record<string, StatusMeta>} */
 const STATUS = {
-    queued: { label: "در نوبت", variant: "neutral", icon: "clock", tone: "text-muted" },
-    preparing: { label: "آماده‌سازی", variant: "accent", icon: "flask", tone: "accent" },
-    model: { label: "اجرای مدل", variant: "accent", icon: "flask", tone: "accent" },
-    tests: { label: "اجرای تست‌ها", variant: "accent", icon: "flask", tone: "accent" },
-    passed: { label: "قبول", variant: "success", icon: "circle-check", tone: "status-success" },
-    failed: { label: "رد شد", variant: "danger", icon: "circle-x", tone: "status-danger" },
-    auth: { label: "متصل نیست", variant: "danger", icon: "lock", tone: "status-danger" },
-    auth_skipped: { label: "متصل نیست", variant: "danger", icon: "lock", tone: "status-danger" },
-    forbidden: { label: "دسترسی ممنوع (۴۰۳)", variant: "danger", icon: "lock", tone: "status-danger" },
-    unavailable: { label: "در دسترس نیست (۴۰۴)", variant: "danger", icon: "circle-exclamation", tone: "status-danger" },
-    rate_limit: { label: "محدودیت/سهمیه (۴۲۹)", variant: "warning", icon: "clock", tone: "status-warning" },
-    billing: { label: "اعتبار ناکافی (۴۰۲)", variant: "warning", icon: "circle-exclamation", tone: "status-warning" },
-    network: { label: "خطای شبکه", variant: "danger", icon: "globe", tone: "status-danger" },
-    timeout: { label: "مهلت تمام شد", variant: "warning", icon: "clock", tone: "status-warning" },
-    canceled: { label: "لغو شد", variant: "neutral", icon: "stop", tone: "text-muted" },
-    removed: { label: "حذف از لیست انتخاب", variant: "warning", icon: "refresh", tone: "status-warning" },
-    cli_error: { label: "خطای CLI", variant: "danger", icon: "warning", tone: "status-danger" },
-    runner_error: { label: "خطای ابزار", variant: "danger", icon: "warning", tone: "status-danger" },
+    queued: { label: "Queued", variant: "neutral", icon: "clock", tone: "text-muted" },
+    preparing: { label: "Preparing", variant: "accent", icon: "flask", tone: "accent" },
+    model: { label: "Running model", variant: "accent", icon: "flask", tone: "accent" },
+    tests: { label: "Running tests", variant: "accent", icon: "flask", tone: "accent" },
+    passed: { label: "Passed", variant: "success", icon: "circle-check", tone: "status-success" },
+    failed: { label: "Failed", variant: "danger", icon: "circle-x", tone: "status-danger" },
+    auth: { label: "Not connected", variant: "danger", icon: "lock", tone: "status-danger" },
+    auth_skipped: { label: "Not connected", variant: "danger", icon: "lock", tone: "status-danger" },
+    forbidden: { label: "Access denied (403)", variant: "danger", icon: "lock", tone: "status-danger" },
+    unavailable: { label: "Unavailable (404)", variant: "danger", icon: "circle-exclamation", tone: "status-danger" },
+    rate_limit: { label: "Rate limited (429)", variant: "warning", icon: "clock", tone: "status-warning" },
+    billing: { label: "Insufficient credit (402)", variant: "warning", icon: "circle-exclamation", tone: "status-warning" },
+    network: { label: "Network error", variant: "danger", icon: "globe", tone: "status-danger" },
+    timeout: { label: "Timed out", variant: "warning", icon: "clock", tone: "status-warning" },
+    canceled: { label: "Canceled", variant: "neutral", icon: "stop", tone: "text-muted" },
+    removed: { label: "Removed from picker", variant: "warning", icon: "refresh", tone: "status-warning" },
+    cli_error: { label: "CLI error", variant: "danger", icon: "warning", tone: "status-danger" },
+    runner_error: { label: "Tool error", variant: "danger", icon: "warning", tone: "status-danger" },
 };
 
 /** @type {StatusMeta} */
@@ -85,7 +95,8 @@ const FALLBACK_STATUS = STATUS.cli_error;
  * @param {any} entry
  * @returns {StatusMeta}
  */
-function statusOf(entry) {    if (entry.status === "running") {
+function statusOf(entry) {
+    if (entry.status === "running") {
         if (entry.phase === "tests") {
             return STATUS.tests;
         }
@@ -99,11 +110,11 @@ function statusOf(entry) {    if (entry.status === "running") {
 
 /** @type {Record<string, string>} */
 const TASK_SUMMARIES = {
-    groupBy: "گروه‌بندی اعضای آرایه بر اساس کلید برگشتی از keyFn، با حفظ ترتیب و بدون تغییر آرایه‌ی ورودی.",
-    debounce: "اصلاح پیاده‌سازی خراب debounce: تأخیر واقعی، حفظ this و آخرین آرگومان‌ها، cancel و flush.",
-    retry: "تلاش مجدد برای تابع async با شمارش تلاش‌ها، تأخیر بین تلاش‌ها و پرتاب آخرین خطا.",
-    LRUCache: "کلاس کش LRU با ظرفیت محدود: get، put، has، size و keys با ترتیب کم‌استفاده تا پراستفاده.",
-    parseQuery: "تجزیه‌ی query string با percent-decoding مقاوم، تبدیل + به فاصله و برد آخرین مقدار تکراری.",
+    groupBy: "Groups array items by the key returned from keyFn, preserving order and leaving the input array unchanged.",
+    debounce: "Fixes a broken debounce implementation: real delay, preserved this and latest arguments, cancel and flush.",
+    retry: "Retries an async function with attempt numbers, a delay between attempts and rejection with the last error.",
+    LRUCache: "A bounded LRU cache class: get, put, has, size and keys ordered from least to most recently used.",
+    parseQuery: "Parses a query string with resilient percent-decoding, + as space and last-value-wins for repeated keys.",
 };
 
 /**
@@ -162,12 +173,14 @@ const BODY = Object.freeze({ key: "mt-body", w: "full", grow: 1, minH: 0, scroll
 const ROW = Object.freeze({ w: "full", align: "center", gap: 6 });
 const COL = Object.freeze({ w: "full", gap: 8 });
 
+// `dir: "auto"` is kept for dynamic text (results, provider messages, model output) so any script
+// renders correctly; UI copy uses `dir: "ltr"`.
 const T_WRAP = Object.freeze({ size: 12.5, weight: "regular", lineHeight: 20, color: "text-base", wrap: true, selectable: true, dir: "auto" });
-const T_WRAP_RTL = Object.freeze({ ...T_WRAP, dir: "rtl" });
+const T_WRAP_UI = Object.freeze({ ...T_WRAP, dir: "ltr" });
 const T_SMALL = Object.freeze({ size: 11.5, weight: "regular", lineHeight: 17, color: "text-weak", wrap: true, dir: "auto" });
-const T_SMALL_RTL = Object.freeze({ ...T_SMALL, dir: "rtl" });
+const T_SMALL_UI = Object.freeze({ ...T_SMALL, dir: "ltr" });
 const T_MUTED = Object.freeze({ size: 11, weight: "regular", lineHeight: 16, color: "text-muted", wrap: true, dir: "auto" });
-const T_MUTED_RTL = Object.freeze({ ...T_MUTED, dir: "rtl" });
+const T_MUTED_UI = Object.freeze({ ...T_MUTED, dir: "ltr" });
 const T_H2 = Object.freeze({ size: 13, weight: "semibold", lineHeight: 19, color: "text-strong", wrap: false });
 const T_NAME = Object.freeze({ size: 12.5, weight: "medium", lineHeight: 18, color: "text-base", truncate: true, shrink: true, minW: 0, dir: "auto" });
 const T_MONO = Object.freeze({ size: 11, weight: "regular", lineHeight: 16, color: "text-muted", mono: true, dir: "ltr", truncate: true, shrink: true, minW: 0 });
@@ -187,7 +200,7 @@ function callout(icon, color, text, tone) {
     const fill = tone === "danger" ? "status-danger-bg" : tone === "warning" ? "status-warning-bg" : "status-info-bg";
     return ui.row({ key: "callout", w: "full", gap: 8, align: "start", pad: 8, radius: 8, fill }, [
         ui.box({ pt: 2 }, [ui.icon(icon, { size: 14, color })]),
-        ui.text(text, { size: 11.5, weight: "regular", lineHeight: 18, color: "text-base", wrap: true, selectable: true, dir: "rtl", grow: 1, minW: 0 }),
+        ui.text(text, { size: 11.5, weight: "regular", lineHeight: 18, color: "text-base", wrap: true, selectable: true, dir: "auto", grow: 1, minW: 0 }),
     ]);
 }
 
@@ -241,7 +254,7 @@ function headerSection(env, live) {
         ui.row({ ...ROW, gap: 8 }, [
             ui.button({
                 key: "mt-start",
-                text: state.running ? "در حال اجرا…" : "شروع تست",
+                text: state.running ? "Testing…" : "Run Tests",
                 icon: "flask",
                 variant: "primary",
                 size: "small",
@@ -251,7 +264,7 @@ function headerSection(env, live) {
             }),
             ui.button({
                 key: "mt-stop",
-                text: "توقف",
+                text: "Stop",
                 icon: "stop",
                 variant: "outline",
                 size: "small",
@@ -259,7 +272,7 @@ function headerSection(env, live) {
                 onPress: () => env.actions.stop(),
             }),
             ui.spacer(),
-            ui.text(`${fa(chosen)} مدل انتخاب شده`, {
+            ui.text(`${num(chosen)} ${plural(chosen, "model", "models")} selected`, {
                 size: 11.5,
                 weight: "regular",
                 lineHeight: 16,
@@ -268,13 +281,14 @@ function headerSection(env, live) {
                 truncate: true,
                 shrink: true,
                 minW: 0,
+                dir: "ltr",
             }),
         ]),
         ui.row(ROW, [
             ui.icon("info", { size: 13, color: "text-muted" }),
             ui.text(
-                `۵ تسک کدنویسی · ۴۱ بررسی پنهان · هر مدل در پوشه‌ی موقت جداگانه با node test.mjs`,
-                { size: 11, weight: "regular", lineHeight: 16, color: "text-muted", truncate: true, grow: 1, minW: 0, dir: "rtl" }
+                `5 coding tasks · 41 hidden assertions · each model runs in its own temporary workspace with node test.mjs`,
+                { size: 11, weight: "regular", lineHeight: 16, color: "text-muted", truncate: true, grow: 1, minW: 0, dir: "ltr" }
             ),
         ]),
     ]);
@@ -293,12 +307,12 @@ function tabsSection(env, run) {
     const items = [
         {
             id: "results",
-            label: "نتایج",
+            label: "Results",
             icon: "window-analytics",
-            badge: counts ? `${fa(counts.done)}/${fa(counts.total)}` : undefined,
+            badge: counts ? `${num(counts.done)}/${num(counts.total)}` : undefined,
         },
-        { id: "models", label: "مدل‌ها", icon: "models", badge: fa(chosen) },
-        { id: "tasks", label: "تسک‌ها", icon: "task", badge: fa(tasks.TASKS.length) },
+        { id: "models", label: "Models", icon: "models", badge: num(chosen) },
+        { id: "tasks", label: "Tasks", icon: "task", badge: num(tasks.TASKS.length) },
     ];
     return ui.col(TABS, [
         ui.tabs({
@@ -323,21 +337,21 @@ function emptyResults(env) {
         ui.box({ w: 46, h: 46, radius: 23, center: true, fill: "surface-2" }, [
             ui.icon("flask", { size: 21, color: "accent" }),
         ]),
-        ui.text("هنوز آزمونی اجرا نشده است", {
+        ui.text("No test run yet", {
             size: 14,
             weight: "semibold",
             lineHeight: 20,
             color: "text-strong",
-            dir: "rtl",
+            dir: "ltr",
             textAlign: "center",
         }),
         ui.text(
-            "مدل‌های موردنظر را از تب «مدل‌ها» انتخاب کنید و «شروع تست» را بزنید. به‌صورت پیش‌فرض همه‌ی مدل‌های رایگانِ همین لحظه‌ی لیست انتخاب OpenCode انتخاب شده‌اند.",
-            { ...T_SMALL_RTL, textAlign: "center", maxW: 330 }
+            "Select the models you want to test on the Models tab, then choose Run Tests. By default, every free model currently shown in the OpenCode model picker is selected.",
+            { ...T_SMALL_UI, textAlign: "center", maxW: 330 }
         ),
         ui.button({
             key: "mt-go-models",
-            text: "انتخاب مدل‌ها",
+            text: "Choose Models",
             icon: "models",
             variant: "outline",
             size: "small",
@@ -356,7 +370,7 @@ function progressCard(env, run, counts) {
     const total = Math.max(1, counts.total);
     const elapsed = (run.finishedAt || Date.now()) - run.startedAt;
     const hasProblems = counts.failed + counts.errors + counts.notConnected > 0;
-    const label = run.cancelled ? "متوقف شد" : state.running ? "در حال اجرا" : "تمام شد";
+    const label = run.cancelled ? "Stopped" : state.running ? "Running" : "Completed";
     const dotFill = run.cancelled ? "text-muted" : state.running ? "accent" : hasProblems ? "status-warning" : "status-success";
     /** @type {"accent" | "success" | "warning" | "neutral"} */
     const barTone = run.cancelled ? "neutral" : state.running ? "accent" : hasProblems ? "warning" : "success";
@@ -367,46 +381,46 @@ function progressCard(env, run, counts) {
     /** @type {any[]} */
     const chips = [];
     /**
- * @param {string} text
- * @param {"neutral" | "accent" | "warning" | "danger" | "success"} variant
- * @param {string} key
- */
+     * @param {string} text
+     * @param {"neutral" | "accent" | "warning" | "danger" | "success"} variant
+     * @param {string} key
+     */
     const chip = (text, variant, key) => ui.badge({ key: `chip-${key}`, text, variant });
     if (counts.passed > 0) {
-        chips.push(chip(`قبول ${fa(counts.passed)}`, "success", "passed"));
+        chips.push(chip(`Passed ${num(counts.passed)}`, "success", "passed"));
     }
     if (counts.failed > 0) {
-        chips.push(chip(`رد ${fa(counts.failed)}`, "danger", "failed"));
+        chips.push(chip(`Failed ${num(counts.failed)}`, "danger", "failed"));
     }
     if (counts.notConnected > 0) {
-        chips.push(chip(`متصل نیست ${fa(counts.notConnected)}`, "danger", "auth"));
+        chips.push(chip(`Not connected ${num(counts.notConnected)}`, "danger", "auth"));
     }
     if (counts.errors > 0) {
-        chips.push(chip(`خطا ${fa(counts.errors)}`, "warning", "errors"));
+        chips.push(chip(`Errors ${num(counts.errors)}`, "warning", "errors"));
     }
     if (counts.canceled > 0) {
-        chips.push(chip(`لغو ${fa(counts.canceled)}`, "neutral", "canceled"));
+        chips.push(chip(`Canceled ${num(counts.canceled)}`, "neutral", "canceled"));
     }
     if (counts.removed > 0) {
-        chips.push(chip(`حذف از لیست ${fa(counts.removed)}`, "warning", "removed"));
+        chips.push(chip(`Removed ${num(counts.removed)}`, "warning", "removed"));
     }
     if (counts.queued > 0) {
-        chips.push(chip(`در نوبت ${fa(counts.queued)}`, "neutral", "queued"));
+        chips.push(chip(`Queued ${num(counts.queued)}`, "neutral", "queued"));
     }
 
     const children = [
         ui.row(ROW, [
             ui.box({ w: 7, h: 7, radius: 4, fill: dotFill }),
-            ui.text(label, { size: 12.5, weight: "semibold", lineHeight: 18, color: "text-strong", dir: "rtl", noWrap: true }),
+            ui.text(label, { size: 12.5, weight: "semibold", lineHeight: 18, color: "text-strong", dir: "ltr", noWrap: true }),
             ui.spacer(),
-            ui.text(`${fa(counts.done)} از ${fa(counts.total)} مدل · ${fmtSeconds(elapsed)}`, {
+            ui.text(`${num(counts.done)} of ${num(counts.total)} ${plural(counts.total, "model", "models")} · ${fmtSeconds(elapsed)}`, {
                 size: 11.5,
                 weight: "regular",
                 lineHeight: 16,
                 color: "text-weak",
                 noWrap: true,
                 tabular: true,
-                dir: "rtl",
+                dir: "ltr",
             }),
         ]),
         ui.progressBar({
@@ -446,7 +460,7 @@ function actionsRow(env, run) {
     return ui.row({ key: "mt-actions", w: "full", gap: 4, align: "center" }, [
         ui.button({
             key: "mt-copy",
-            text: "کپی گزارش JSON",
+            text: "Copy JSON Report",
             icon: "copy",
             variant: "ghost",
             size: "small",
@@ -454,20 +468,20 @@ function actionsRow(env, run) {
         }),
         ui.button({
             key: "mt-export",
-            text: "ذخیره‌ی گزارش",
+            text: "Save Report",
             icon: "download",
             variant: "ghost",
             size: "small",
             onPress: () => env.actions.exportReport(),
         }),
         ui.spacer(),
-        ui.text(`هم‌زمانی ${fa(tasks.CONCURRENCY)} · مهلت ${fa(tasks.MODEL_TIMEOUT_S)} ثانیه`, {
+        ui.text(`Concurrency ${num(tasks.CONCURRENCY)} · ${num(tasks.MODEL_TIMEOUT_S)}s timeout`, {
             size: 10.5,
             weight: "regular",
             lineHeight: 15,
             color: "text-muted",
             noWrap: true,
-            dir: "rtl",
+            dir: "ltr",
             shrink: true,
         }),
     ]);
@@ -484,7 +498,7 @@ function resultSubStat(entry) {
     }
     if (result && result.tasks && typeof result.percent === "number") {
         return {
-            text: `${fa(result.passed)}/${fa(result.total)} · ${fa(result.percent)}٪`,
+            text: `${num(result.passed)}/${num(result.total)} · ${num(result.percent)}%`,
             color: result.ok ? "status-success" : "status-danger",
         };
     }
@@ -506,9 +520,9 @@ function resultsList(env, run, state) {
         const sub = resultSubStat(entry);
         const badges = [];
         if (entry.free) {
-            badges.push(ui.badge({ key: "free", text: "رایگان", variant: "success" }));
+            badges.push(ui.badge({ key: "free", text: "Free", variant: "success" }));
         } else if (entry.paid && !entry.free) {
-            badges.push(ui.badge({ key: "paid", text: "پولی", variant: "warning" }));
+            badges.push(ui.badge({ key: "paid", text: "Paid", variant: "warning" }));
         }
         return ui.row(
             {
@@ -574,7 +588,7 @@ function failedAssertionBlock(assertion) {
     if (assertion.expected != null) {
         rows.push(
             ui.row({ w: "full", gap: 6, align: "start", pl: 17 }, [
-                ui.text("مورد انتظار:", { size: 10.5, weight: "regular", lineHeight: 17, color: "text-muted", noWrap: true, dir: "rtl" }),
+                ui.text("Expected:", { size: 10.5, weight: "regular", lineHeight: 17, color: "text-muted", noWrap: true, dir: "ltr" }),
                 ui.text(assertion.expected, { ...T_MONO_WRAP, grow: 1, minW: 0 }),
             ])
         );
@@ -582,7 +596,7 @@ function failedAssertionBlock(assertion) {
     if (assertion.actual != null) {
         rows.push(
             ui.row({ w: "full", gap: 6, align: "start", pl: 17 }, [
-                ui.text("دریافت‌شده:", { size: 10.5, weight: "regular", lineHeight: 17, color: "text-muted", noWrap: true, dir: "rtl" }),
+                ui.text("Received:", { size: 10.5, weight: "regular", lineHeight: 17, color: "text-muted", noWrap: true, dir: "ltr" }),
                 ui.text(assertion.actual, { ...T_MONO_WRAP, color: "status-danger", grow: 1, minW: 0 }),
             ])
         );
@@ -590,7 +604,7 @@ function failedAssertionBlock(assertion) {
     if (assertion.message != null) {
         rows.push(
             ui.row({ w: "full", gap: 6, align: "start", pl: 17 }, [
-                ui.text("خطا:", { size: 10.5, weight: "regular", lineHeight: 17, color: "text-muted", noWrap: true, dir: "rtl" }),
+                ui.text("Error:", { size: 10.5, weight: "regular", lineHeight: 17, color: "text-muted", noWrap: true, dir: "ltr" }),
                 ui.text(assertion.message, {
                     size: 11,
                     weight: "regular",
@@ -630,7 +644,7 @@ function taskResultBlock(task) {
                 truncate: true,
             }),
             ui.text(`${task.file}`, { size: 10.5, weight: "regular", lineHeight: 15, color: "text-muted", mono: true, noWrap: true }),
-            ui.text(`${fa(task.passed)}/${fa(task.total)}`, {
+            ui.text(`${num(task.passed)}/${num(task.total)}`, {
                 size: 11.5,
                 weight: "semibold",
                 lineHeight: 16,
@@ -644,13 +658,13 @@ function taskResultBlock(task) {
     ];
     if (!task.ok) {
         if (failed.length === 0) {
-            children.push(ui.text("نتیجه‌ای برای این تسک ثبت نشد.", T_MUTED_RTL));
+            children.push(ui.text("No results were recorded for this task.", T_MUTED_UI));
         } else {
             for (const assertion of failed.slice(0, 8)) {
                 children.push(failedAssertionBlock(assertion));
             }
             if (failed.length > 8) {
-                children.push(ui.text(`و ${fa(failed.length - 8)} بررسی ناموفق دیگر…`, T_MUTED_RTL));
+                children.push(ui.text(`…and ${num(failed.length - 8)} more failed ${plural(failed.length - 8, "check", "checks")}`, T_MUTED_UI));
             }
         }
     }
@@ -674,7 +688,7 @@ function detailCard(env, run, state) {
     children.push(
         ui.row({ w: "full", gap: 8, align: "center" }, [
             ui.col({ grow: 1, minW: 0, gap: 2 }, [
-                ui.text(entry.name, { ...T_H2, truncate: true }),
+                ui.text(entry.name, { ...T_H2, truncate: true, dir: "auto" }),
                 ui.text(`${entry.providerName} · ${entry.key}`, {
                     size: 11,
                     weight: "regular",
@@ -695,8 +709,8 @@ function detailCard(env, run, state) {
                 "refresh",
                 "status-warning",
                 midRun
-                    ? "این مدل در میانه‌ی اجرا از لیست انتخاب OpenCode حذف شد. نتیجه‌ی زیر مربوط به همان اجراست، اما وضعیت آن «حذف از لیست انتخاب» علامت خورده است."
-                    : "این مدل پیش از شروع اجرا از لیست انتخاب OpenCode حذف شده بود و اجرا نشد.",
+                    ? "This model was removed from the OpenCode model picker while it was running. The result below comes from that run, but the entry is marked as Removed from picker."
+                    : "This model was removed from the OpenCode model picker before its turn, so it was not run.",
                 "warning"
             )
         );
@@ -706,15 +720,15 @@ function detailCard(env, run, state) {
         /** @type {any[]} */
         const metrics = [];
         if (result.tasks) {
-            metrics.push(metric("بررسی‌های قبول‌شده", `${fa(result.passed)}/${fa(result.total)}`, result.ok ? "status-success" : "status-danger"));
-            metrics.push(metric("امتیاز", result.percent != null ? `${fa(result.percent)}٪` : "—", result.ok ? "status-success" : "status-danger"));
-            metrics.push(metric("تسک‌های کامل", `${fa(result.tasksPassed)}/${fa(result.tasksTotal)}`));
+            metrics.push(metric("Assertions passed", `${num(result.passed)}/${num(result.total)}`, result.ok ? "status-success" : "status-danger"));
+            metrics.push(metric("Score", result.percent != null ? `${num(result.percent)}%` : "—", result.ok ? "status-success" : "status-danger"));
+            metrics.push(metric("Tasks passed", `${num(result.tasksPassed)}/${num(result.tasksTotal)}`));
         }
         if (entry.durationMs != null) {
-            metrics.push(metric("زمان کل", fmtSeconds(entry.durationMs)));
+            metrics.push(metric("Total time", fmtSeconds(entry.durationMs)));
         }
         if (result.modelMs != null && result.testMs != null) {
-            metrics.push(metric("مدل / تست", `${fmtSeconds(result.modelMs)} / ${fmtSeconds(result.testMs)}`));
+            metrics.push(metric("Model / Tests", `${fmtSeconds(result.modelMs)} / ${fmtSeconds(result.testMs)}`));
         }
         if (metrics.length > 0) {
             children.push(ui.row({ key: "detail-metrics", w: "full", gap: 6, wrap: true, align: "center" }, metrics));
@@ -734,7 +748,7 @@ function detailCard(env, run, state) {
         if (result.errorType) {
             children.push(
                 ui.row({ key: "detail-type", w: "full", gap: 6, align: "center" }, [
-                    ui.text("نوع خطا:", { size: 11, weight: "regular", lineHeight: 16, color: "text-muted", noWrap: true, dir: "rtl" }),
+                    ui.text("Error type:", { size: 11, weight: "regular", lineHeight: 16, color: "text-muted", noWrap: true, dir: "ltr" }),
                     ui.text(
                         `${result.errorType}${result.statusCode != null ? ` · HTTP ${result.statusCode}` : ""}${result.exitCode != null && !result.tasks ? ` · exit ${result.exitCode}` : ""}`,
                         { size: 11, weight: "regular", lineHeight: 16, color: "text-weak", mono: true, dir: "ltr", wrap: true, selectable: true, grow: 1, minW: 0 }
@@ -746,7 +760,7 @@ function detailCard(env, run, state) {
         if (result.detail) {
             children.push(
                 ui.col({ key: "detail-raw", w: "full", gap: 3 }, [
-                    ui.text("جزئیات خروجی", { ...T_SMALL_RTL, w: "full" }),
+                    ui.text("Output details", { ...T_SMALL_UI, w: "full" }),
                     ui.box({ w: "full", pad: 8, radius: 6, fill: "surface-2", clip: true }, [
                         ui.text(String(result.detail).slice(0, 1500), T_MONO_WRAP),
                     ]),
@@ -757,7 +771,7 @@ function detailCard(env, run, state) {
         if (result.logs && result.logs.stderrTail) {
             children.push(
                 ui.col({ key: "detail-stderr", w: "full", gap: 3 }, [
-                    ui.text("خروجی stderr مدل", { ...T_SMALL_RTL, w: "full" }),
+                    ui.text("Model stderr", { ...T_SMALL_UI, w: "full" }),
                     ui.box({ w: "full", pad: 8, radius: 6, fill: "surface-2", clip: true }, [
                         ui.text(String(result.logs.stderrTail).slice(-1200), T_MONO_WRAP),
                     ]),
@@ -768,7 +782,7 @@ function detailCard(env, run, state) {
         if (result.modelText) {
             children.push(
                 ui.col({ key: "detail-model-text", w: "full", gap: 3 }, [
-                    ui.text("آخرین پیام مدل", { ...T_SMALL_RTL, w: "full" }),
+                    ui.text("Last model message", { ...T_SMALL_UI, w: "full" }),
                     ui.box({ w: "full", pad: 8, radius: 6, fill: "surface-2", clip: true }, [
                         ui.text(result.modelText, { ...T_SMALL, dir: "auto", wrap: true, selectable: true }),
                     ]),
@@ -778,14 +792,14 @@ function detailCard(env, run, state) {
 
         if (result.tasks && result.tasks.length > 0) {
             children.push(
-                ui.text("جزئیات تسک‌ها و بررسی‌های پنهان", { ...T_H2, w: "full", dir: "rtl", pt: 2 })
+                ui.text("Task and hidden assertion details", { ...T_H2, w: "full", dir: "ltr", pt: 2 })
             );
             for (const task of result.tasks) {
                 children.push(taskResultBlock(task));
             }
         }
     } else if (entry.status === "queued") {
-        children.push(ui.text("این مدل هنوز اجرا نشده است.", T_MUTED_RTL));
+        children.push(ui.text("This model has not run yet.", T_MUTED_UI));
     }
 
     return ui.col({ key: "mt-detail", w: "full", gap: 8, pad: 10, radius: 10, fill: "surface-1", border: "border-weak", borderWidth: 1 }, children);
@@ -821,10 +835,10 @@ function modelRow(env, model) {
     /** @type {any[]} */
     const tags = [];
     if (model.free) {
-        tags.push(ui.badge({ key: "free", text: "رایگان", variant: "success" }));
+        tags.push(ui.badge({ key: "free", text: "Free", variant: "success" }));
     }
     if (selection.isPaidOnly(model)) {
-        tags.push(ui.badge({ key: "paid", text: "پولی", variant: "warning" }));
+        tags.push(ui.badge({ key: "paid", text: "Paid", variant: "warning" }));
     }
     return ui.row({ key: model.key, w: "full", gap: 6, align: "center", py: 1, pr: 4, radius: 6, hover: "surface-hover" }, [
         ui.checkbox({
@@ -852,6 +866,7 @@ function modelsTab(env) {
     const filterActive = state.freeOnly || String(state.query || "").trim() !== "";
     const providerCount = new Set(live.map((m) => m.providerId)).size;
     const paidPicked = selection.paidSelected(live, state.selected);
+    const freeCount = live.filter((m) => m.free).length;
 
     /** @type {any[]} */
     const allVisible = [];
@@ -871,13 +886,13 @@ function modelsTab(env) {
     children.push(
         ui.row({ key: "mt-catalog-line", w: "full", gap: 6, align: "center" }, [
             ui.icon("models", { size: 14, color: "accent" }),
-            ui.text(`${fa(live.length)} مدل از ${fa(providerCount)} ارائه‌دهنده در لیست انتخاب فعلی OpenCode`, {
+            ui.text(`${num(live.length)} ${plural(live.length, "model", "models")} from ${num(providerCount)} ${plural(providerCount, "provider", "providers")} in the current OpenCode model picker`, {
                 size: 12,
                 weight: "semibold",
                 lineHeight: 18,
                 color: "text-base",
                 wrap: true,
-                dir: "rtl",
+                dir: "ltr",
                 grow: 1,
                 minW: 0,
             }),
@@ -887,7 +902,7 @@ function modelsTab(env) {
         ui.row({ key: "mt-quick", w: "full", gap: 6, align: "center", wrap: true }, [
             ui.pill({
                 key: "mt-free-filter",
-                text: "فقط رایگان‌ها",
+                text: "Free only",
                 icon: "circle-check",
                 tone: "success",
                 pressed: state.freeOnly,
@@ -895,20 +910,20 @@ function modelsTab(env) {
             }),
             ui.button({
                 key: "mt-select-free",
-                text: "انتخاب رایگان‌ها",
+                text: "Select Free Models",
                 icon: "refresh",
                 variant: "outline",
                 size: "small",
                 onPress: () => env.actions.selectFree(),
             }),
             ui.spacer(),
-            ui.text(`پیش‌فرض: ${fa(live.filter((m) => m.free).length)} مدل رایگان`, {
+            ui.text(`Default: ${num(freeCount)} free ${plural(freeCount, "model", "models")}`, {
                 size: 10.5,
                 weight: "regular",
                 lineHeight: 15,
                 color: "text-muted",
                 noWrap: true,
-                dir: "rtl",
+                dir: "ltr",
             }),
         ])
     );
@@ -917,7 +932,7 @@ function modelsTab(env) {
             key: "mt-search",
             w: "full",
             editor: env.searchEditor,
-            placeholder: "جستجو در نام مدل، شناسه یا ارائه‌دهنده…",
+            placeholder: "Search by model name, ID or provider…",
             size: "small",
             icon: "magnifying-glass",
             clearable: true,
@@ -927,7 +942,7 @@ function modelsTab(env) {
         ui.row({ key: "mt-select-ops", w: "full", gap: 6, align: "center" }, [
             ui.button({
                 key: "mt-select-visible",
-                text: "انتخاب همه",
+                text: "Select All",
                 icon: "check",
                 variant: "outline",
                 size: "small",
@@ -936,7 +951,7 @@ function modelsTab(env) {
             }),
             ui.button({
                 key: "mt-clear-visible",
-                text: "پاک کردن",
+                text: "Clear",
                 icon: "close-small",
                 variant: "ghost-muted",
                 size: "small",
@@ -944,7 +959,7 @@ function modelsTab(env) {
                 onPress: () => env.actions.clearVisible(),
             }),
             ui.spacer(),
-            ui.text(`${fa(visibleSelected)} از ${fa(allVisible.length)} نمایش‌داده‌شده انتخاب شده`, {
+            ui.text(`${num(visibleSelected)} of ${num(allVisible.length)} shown selected`, {
                 size: 11,
                 weight: "regular",
                 lineHeight: 16,
@@ -953,24 +968,27 @@ function modelsTab(env) {
                 truncate: true,
                 shrink: true,
                 minW: 0,
-                dir: "rtl",
+                dir: "ltr",
             }),
         ])
     );
     if (filterActive) {
         children.push(
-            ui.text("عملیات انتخاب (سراسری و هر ارائه‌دهنده) فقط روی مدل‌های نمایش‌داده‌شده اعمال می‌شود.", {
-                ...T_MUTED_RTL,
+            ui.text("Selection actions (global and per provider) apply only to the models currently shown.", {
+                ...T_MUTED_UI,
                 w: "full",
             })
         );
     }
     if (paidPicked.length > 0) {
+        const n = paidPicked.length;
         children.push(
             callout(
                 "warning",
                 "status-warning",
-                `${fa(paidPicked.length)} مدل غیررایگان انتخاب شده است؛ اجرای آن‌ها ممکن است هزینه‌ی واقعی روی حساب ارائه‌دهنده ایجاد کند.`,
+                n === 1
+                    ? "1 paid model is selected; running it may incur real charges on your provider account."
+                    : `${num(n)} paid models are selected; running them may incur real charges on your provider account.`,
                 "warning"
             )
         );
@@ -980,9 +998,9 @@ function modelsTab(env) {
         children.push(
             ui.col({ key: "mt-no-models", w: "full", align: "center", gap: 6, py: 22, px: 12 }, [
                 ui.icon("circle-exclamation", { size: 20, color: "text-muted" }),
-                ui.text("لیست انتخاب مدل‌های OpenCode در حال حاضر خالی است.", { ...T_SMALL_RTL, textAlign: "center" }),
-                ui.text("وقتی مدلی در انتخاب‌گر مدل OpenCode موجود باشد، همین‌جا به‌صورت زنده نمایش داده می‌شود.", {
-                    ...T_MUTED_RTL,
+                ui.text("The OpenCode model picker is currently empty.", { ...T_SMALL_UI, textAlign: "center" }),
+                ui.text("As soon as a model is available in the OpenCode model picker, it will appear here live.", {
+                    ...T_MUTED_UI,
                     textAlign: "center",
                 }),
             ])
@@ -994,10 +1012,10 @@ function modelsTab(env) {
         children.push(
             ui.col({ key: "mt-no-match", w: "full", align: "center", gap: 8, py: 20, px: 12 }, [
                 ui.icon("magnifying-glass", { size: 20, color: "text-muted" }),
-                ui.text("مدلی با این فیلترها پیدا نشد.", { ...T_SMALL_RTL, textAlign: "center" }),
+                ui.text("No models match the current filters.", { ...T_SMALL_UI, textAlign: "center" }),
                 ui.button({
                     key: "mt-clear-filters",
-                    text: "پاک کردن فیلترها",
+                    text: "Clear Filters",
                     icon: "close-small",
                     variant: "outline",
                     size: "small",
@@ -1021,7 +1039,7 @@ function modelsTab(env) {
                 grow: 1,
                 minW: 0,
             }),
-            ui.text(`${fa(sel.selectedCount)}/${fa(sel.total)}`, {
+            ui.text(`${num(sel.selectedCount)}/${num(sel.total)}`, {
                 size: 11,
                 weight: "regular",
                 lineHeight: 16,
@@ -1036,7 +1054,7 @@ function modelsTab(env) {
                 : ui.iconButton({
                       key: `pe-${group.providerId}`,
                       icon: expanded ? "chevron-down" : "chevron-right",
-                      label: expanded ? `بستن ${group.providerName}` : `باز کردن ${group.providerName}`,
+                      label: expanded ? `Collapse ${group.providerName}` : `Expand ${group.providerName}`,
                       variant: "ghost-muted",
                       size: "small",
                       onPress: () => env.actions.toggleExpand(group.providerId),
@@ -1060,10 +1078,10 @@ function modelsTab(env) {
 /** @param {any} env */
 function tasksTab(env) {
     const children = [
-        ui.text("این افزونه ۵ تسک کدنویسی جاوااسکریپت را روی مدل‌های انتخاب‌شده اجرا می‌کند.", { ...T_WRAP_RTL, w: "full" }),
+        ui.text("This plugin runs 5 JavaScript coding tasks against the selected models.", { ...T_WRAP_UI, w: "full" }),
         ui.text(
-            "مدل برای هر مدل در یک پوشه‌ی موقت جداگانه با دستور «opencode run --format json --auto --archived» کار می‌کند و فقط بعد از پایان کار مدل، فایل تست‌های پنهان در پوشه کپی و با «node test.mjs» اجرا می‌شود. امتیاز هر مدل از مجموع ۴۱ بررسی پنهان به دست می‌آید.",
-            { ...T_SMALL_RTL, w: "full" }
+            "Each model works in its own temporary workspace, started with `opencode run --format json --auto --archived`. Only after the model finishes are the hidden tests copied into the workspace and executed with `node test.mjs`. Each model's score is computed from 41 hidden assertions in total.",
+            { ...T_SMALL_UI, w: "full" }
         ),
     ];
     for (let i = 0; i < tasks.TASKS.length; i++) {
@@ -1072,7 +1090,7 @@ function tasksTab(env) {
             ui.col({ key: `task-info-${task.id}`, w: "full", gap: 4, pad: 10, radius: 10, fill: "surface-1" }, [
                 ui.row({ w: "full", gap: 6, align: "center" }, [
                     ui.box({ w: 22, h: 22, radius: 11, center: true, fill: "surface-3" }, [
-                        ui.text(fa(i + 1), { size: 11, weight: "semibold", lineHeight: 14, color: "text-weak", tabular: true, dir: "ltr" }),
+                        ui.text(num(i + 1), { size: 11, weight: "semibold", lineHeight: 14, color: "text-weak", tabular: true, dir: "ltr" }),
                     ]),
                     ui.text(String(task.title), {
                         size: 13,
@@ -1093,20 +1111,20 @@ function tasksTab(env) {
                         minW: 0,
                         truncate: true,
                     }),
-                    ui.badge({ key: "checks", text: `${fa(task.assertions)} بررسی`, variant: "accent" }),
+                    ui.badge({ key: "checks", text: `${num(task.assertions)} checks`, variant: "accent" }),
                 ]),
-                ui.text(TASK_SUMMARIES[task.exportName] || "", { ...T_SMALL_RTL, w: "full" }),
+                ui.text(TASK_SUMMARIES[task.exportName] || "", { ...T_SMALL_UI, w: "full" }),
             ])
         );
     }
     children.push(
         ui.col({ key: "task-rules", w: "full", gap: 5, pad: 10, radius: 10, fill: "surface-1" }, [
-            ui.text("قواعد اجرا", { ...T_H2, dir: "rtl", w: "full" }),
-            ui.text("• هر مدل فقط یک بار در هر آزمون اجرا می‌شود؛ هم‌زمانی حداکثر ۲ مدل و مهلت هر مدل ۹۰ ثانیه است.", T_SMALL_RTL),
-            ui.text("• اولین خطای احراز هویت (۴۰۱) هر ارائه‌دهنده، بقیه‌ی مدل‌های در نوبت همان ارائه‌دهنده را «متصل نیست» علامت می‌زند.", T_SMALL_RTL),
-            ui.text("• مدلی که حین اجرا از لیست انتخاب OpenCode حذف شود «حذف از لیست انتخاب» علامت می‌خورد.", T_SMALL_RTL),
-            ui.text("• دکمه‌ی «توقف» همه‌ی فرایندهای در حال اجرا را متوقف می‌کند و مدل‌های باقی‌مانده «لغو شد» ثبت می‌شوند.", T_SMALL_RTL),
-            ui.text("• تست‌های پنهان کد تولیدشده‌ی مدل را با Node.js اجرا می‌کنند؛ Node.js 18 یا بالاتر باید در PATH موجود باشد.", T_SMALL_RTL),
+            ui.text("Run Rules", { ...T_H2, dir: "ltr", w: "full" }),
+            ui.text("• Each model runs once per test run; at most 2 models run at the same time and each model has a 90-second limit.", T_SMALL_UI),
+            ui.text("• The first authentication error (401) from a provider marks the remaining queued models of that provider as Not connected.", T_SMALL_UI),
+            ui.text("• A model removed from the OpenCode model picker while a run is in progress is marked as Removed from picker.", T_SMALL_UI),
+            ui.text("• The Stop button terminates every running process, and the remaining models are recorded as Canceled.", T_SMALL_UI),
+            ui.text("• Hidden tests execute the model's generated code with Node.js; Node.js 18 or newer must be available on PATH.", T_SMALL_UI),
         ])
     );
     return ui.col(COL, children);
@@ -1137,4 +1155,4 @@ function render(env, view, _props) {
     return ui.col(PANEL, [headerSection(env, live), tabsSection(env, run), ui.col(BODY, [body])]);
 }
 
-module.exports = { render, countRun, statusOf, fa, fmtSeconds };
+module.exports = { render, countRun, statusOf, num, fmtSeconds, percent };

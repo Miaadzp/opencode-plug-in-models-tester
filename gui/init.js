@@ -3,7 +3,7 @@
 /**
  * Model Test — window half.
  *
- * Adds a «تست» pill at the end of the titlebar and a side panel that tests the models
+ * Adds a "Test" pill at the end of the titlebar and a side panel that tests the models
  * currently shown in OpenCode's model picker. The picker's live catalog (`Models.List()`)
  * is the only source of models: the selection is kept in step with it and every run
  * captures a snapshot at click time. Real runs happen through `gui/runner.js`.
@@ -164,8 +164,8 @@ module.exports = plugin.defineWindow((ctx) => {
             state.tab = "models";
             fire();
             Toast.Info(
-                "مدلی انتخاب نشده است",
-                "حداقل یک مدل را از لیست انتخاب کنید تا آزمون شروع شود."
+                "No model selected",
+                "Select at least one model from the list to start a test run."
             );
             return;
         }
@@ -234,7 +234,7 @@ module.exports = plugin.defineWindow((ctx) => {
                     entry.result = makeSkippedResult(
                         "auth",
                         "auth",
-                        "به دلیل خطای اتصال (۴۰۱) در مدل دیگری از همین ارائه‌دهنده، این مدل اجرا نشد."
+                        "Skipped because another model from the same provider failed authentication (401)."
                     );
                     fire();
                     continue;
@@ -250,7 +250,7 @@ module.exports = plugin.defineWindow((ctx) => {
                     entry.result = makeSkippedResult(
                         "runner_error",
                         "runner_error",
-                        `خطای غیرمنتظره در اجرای آزمون: ${err instanceof Error ? err.message : String(err)}`
+                        `Unexpected error while running the test: ${err instanceof Error ? err.message : String(err)}`
                     );
                 }
             }
@@ -308,7 +308,7 @@ module.exports = plugin.defineWindow((ctx) => {
             result = makeSkippedResult(
                 "runner_error",
                 "runner_error",
-                `خطای غیرمنتظره در اجرای آزمون: ${err instanceof Error ? err.message : String(err)}`
+                `Unexpected error while running the test: ${err instanceof Error ? err.message : String(err)}`
             );
         } finally {
             if (handle) {
@@ -353,22 +353,23 @@ module.exports = plugin.defineWindow((ctx) => {
 
         const counts = panel.countRun(run);
         const parts = [];
-        if (counts.passed > 0) parts.push(`قبول ${panel.fa(counts.passed)}`);
-        if (counts.failed > 0) parts.push(`رد ${panel.fa(counts.failed)}`);
-        if (counts.notConnected > 0) parts.push(`متصل نیست ${panel.fa(counts.notConnected)}`);
-        if (counts.errors > 0) parts.push(`خطا ${panel.fa(counts.errors)}`);
-        if (counts.canceled > 0) parts.push(`لغو ${panel.fa(counts.canceled)}`);
-        if (counts.removed > 0) parts.push(`حذف از لیست ${panel.fa(counts.removed)}`);
-        const description = `از ${panel.fa(counts.total)} مدل: ${parts.join(" · ") || "نتیجه‌ای ثبت نشد"}`;
+        if (counts.passed > 0) parts.push(`Passed ${panel.num(counts.passed)}`);
+        if (counts.failed > 0) parts.push(`Failed ${panel.num(counts.failed)}`);
+        if (counts.notConnected > 0) parts.push(`Not connected ${panel.num(counts.notConnected)}`);
+        if (counts.errors > 0) parts.push(`Errors ${panel.num(counts.errors)}`);
+        if (counts.canceled > 0) parts.push(`Canceled ${panel.num(counts.canceled)}`);
+        if (counts.removed > 0) parts.push(`Removed from picker ${panel.num(counts.removed)}`);
+        const totalLabel = `${panel.num(counts.total)} ${counts.total === 1 ? "model" : "models"}`;
+        const description = `${totalLabel}: ${parts.join(" · ") || "No results recorded"}`;
 
         if (run.cancelled) {
-            Toast.Info("آزمون متوقف شد", description);
+            Toast.Info("Test run stopped", description);
         } else if (counts.passed === counts.total) {
-            Toast.Success("آزمون تمام شد — همه‌ی مدل‌ها قبول شدند", description);
+            Toast.Success("Test run complete — all models passed", description);
         } else if (counts.passed === 0) {
-            Toast.Error("آزمون تمام شد — هیچ مدلی قبول نشد", description);
+            Toast.Error("Test run complete — no model passed", description);
         } else {
-            Toast.Info("آزمون تمام شد", description);
+            Toast.Info("Test run complete", description);
         }
     }
 
@@ -385,7 +386,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 entry.result = makeSkippedResult(
                     "canceled",
                     "canceled",
-                    "اجرای آزمون توسط کاربر متوقف شد؛ این مدل پیش از شروع لغو شد."
+                    "The test run was stopped by the user; this model was canceled before it started."
                 );
             }
         }
@@ -438,21 +439,21 @@ module.exports = plugin.defineWindow((ctx) => {
     function copyReport() {
         const run = state.run;
         if (!run) {
-            Toast.Info("هنوز گزارش‌ای وجود ندارد", "ابتدا یک آزمون اجرا کنید.");
+            Toast.Info("No report available", "Run a test first.");
             return;
         }
         try {
             System.CopyText(JSON.stringify(buildReport(run), null, 2));
-            Toast.Success("گزارش کپی شد", "خروجی JSON نتایج در کلیپ‌بورد قرار گرفت.");
+            Toast.Success("Report copied", "The JSON report has been copied to the clipboard.");
         } catch (err) {
-            Toast.Error("کپی گزارش ممکن نشد", err instanceof Error ? err.message : String(err));
+            Toast.Error("Could not copy the report", err instanceof Error ? err.message : String(err));
         }
     }
 
     async function exportReport() {
         const run = state.run;
         if (!run) {
-            Toast.Info("هنوز گزارش‌ای وجود ندارد", "ابتدا یک آزمون اجرا کنید.");
+            Toast.Info("No report available", "Run a test first.");
             return;
         }
         try {
@@ -461,15 +462,15 @@ module.exports = plugin.defineWindow((ctx) => {
             const json = JSON.stringify(buildReport(run), null, 2);
             const res = await App.WriteDataFileAsync(relPath, json, { createDirs: false });
             if (res && res.ok) {
-                Toast.Success("گزارش ذخیره شد", `در پوشه‌ی داده‌های افزونه: ${relPath}`);
+                Toast.Success("Report saved", `Saved to the plugin data folder: ${relPath}`);
             } else {
                 Toast.Error(
-                    "ذخیره‌ی گزارش ممکن نشد",
-                    res && res.error ? String(res.error) : "نوشتن فایل ممکن نبود."
+                    "Could not save the report",
+                    res && res.error ? String(res.error) : "The file could not be written."
                 );
             }
         } catch (err) {
-            Toast.Error("ذخیره‌ی گزارش ممکن نشد", err instanceof Error ? err.message : String(err));
+            Toast.Error("Could not save the report", err instanceof Error ? err.message : String(err));
         }
     }
 
@@ -646,10 +647,10 @@ module.exports = plugin.defineWindow((ctx) => {
             const panelState = Layout.PanelState("main");
             const open = panelState === "selected" || panelState === "visible";
             return {
-                label: state.running ? "در حال تست…" : "تست",
+                label: state.running ? "Testing…" : "Test",
                 title: state.running
-                    ? "تست مدل‌ها — در حال اجرا (برای دیدن پیشرفت کلیک کنید)"
-                    : "تست مدل‌ها",
+                    ? "Model Test — running (click to view progress)"
+                    : "Model Test",
                 icon: "flask",
                 pressed: open,
             };
@@ -661,8 +662,8 @@ module.exports = plugin.defineWindow((ctx) => {
 
     ctx.AddPanel({
         id: "main",
-        title: "تست مدل‌ها",
-        description: "اجرای تسک‌های کدنویسی واقعی با تست‌های پنهان روی مدل‌های انتخاب‌شده‌ی OpenCode",
+        title: "Model Test",
+        description: "Run real coding tasks with hidden tests on the selected OpenCode models",
         icon: "flask",
         width: 460,
         render: (view, props) => panel.render(env, view, props),

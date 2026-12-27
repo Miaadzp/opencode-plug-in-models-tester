@@ -398,27 +398,27 @@ function createRunner(deps) {
         const cli = App && typeof App.CliCommand === "function" ? App.CliCommand() : null;
         if (!cli || typeof cli.program !== "string" || cli.program === "") {
             return makeResult("runner_error", startedAt, {
-                message: "دستور OpenCode CLI در این پنجره در دسترس نیست.",
+                message: "The OpenCode CLI command is not available in this window.",
             });
         }
         if (cancelled()) {
-            return makeResult("canceled", startedAt, { message: "اجرای آزمون توسط کاربر متوقف شد." });
+            return makeResult("canceled", startedAt, { message: "The test run was stopped by the user." });
         }
 
         phase("preparing");
         const mk = await spawnCollect(token, "node", ["-e", MKDTEMP_SCRIPT], { timeout: 20 });
         if (cancelled()) {
-            return makeResult("canceled", startedAt, { message: "اجرای آزمون توسط کاربر متوقف شد." });
+            return makeResult("canceled", startedAt, { message: "The test run was stopped by the user." });
         }
         const dir = mk.stdout.trim().split(/\r?\n/).pop() || "";
         if (!mk.ok || dir === "") {
             let message;
             if (mk.error) {
-                message = `اجرای Node.js ممکن نشد: ${mk.error}`;
+                message = `Could not launch Node.js: ${mk.error}`;
             } else if (mk.timedOut) {
-                message = "ساخت پوشه‌ی موقت بیش از حد طول کشید.";
+                message = "Creating the temporary workspace took too long.";
             } else {
-                message = `ساخت پوشه‌ی موقت ممکن نشد: ${classify.tailLines(mk.stderr, 2).slice(0, 300)}`;
+                message = `Could not create the temporary workspace: ${classify.tailLines(mk.stderr, 2).slice(0, 300)}`;
             }
             return makeResult("runner_error", startedAt, { message, phase: "setup" });
         }
@@ -431,11 +431,11 @@ function createRunner(deps) {
             for (const file of tasksMod.STARTER_FILES) {
                 const wrote = await writeFile(token, dir, file.path, file.content);
                 if (cancelled()) {
-                    return makeResult("canceled", startedAt, { message: "اجرای آزمون توسط کاربر متوقف شد." });
+                    return makeResult("canceled", startedAt, { message: "The test run was stopped by the user." });
                 }
                 if (!wrote) {
                     return makeResult("runner_error", startedAt, {
-                        message: `نوشتن فایل شروع «${file.path}» ممکن نشد.`,
+                        message: `Could not write the starter file "${file.path}".`,
                         phase: "setup",
                     });
                 }
@@ -489,18 +489,18 @@ function createRunner(deps) {
                 });
             }
             if (cancelled()) {
-                return makeResult("canceled", startedAt, { message: "اجرای آزمون توسط کاربر متوقف شد." });
+                return makeResult("canceled", startedAt, { message: "The test run was stopped by the user." });
             }
 
             // 2. The model has finished: copy the hidden tests in and execute them.
             phase("tests");
             const wroteTest = await writeFile(token, dir, tasksMod.TEST_FILE, tasksMod.HIDDEN_TEST_SOURCE);
             if (cancelled()) {
-                return makeResult("canceled", startedAt, { message: "اجرای آزمون توسط کاربر متوقف شد." });
+                return makeResult("canceled", startedAt, { message: "The test run was stopped by the user." });
             }
             if (!wroteTest) {
                 return makeResult("runner_error", startedAt, {
-                    message: "نوشتن فایل تست‌های پنهان ممکن نشد.",
+                    message: "Could not write the hidden test file.",
                     modelMs,
                     modelText,
                     phase: "tests",
@@ -514,7 +514,7 @@ function createRunner(deps) {
             testMs = Date.now() - testStarted;
             if (cancelled()) {
                 return makeResult("canceled", startedAt, {
-                    message: "اجرای آزمون توسط کاربر متوقف شد.",
+                    message: "The test run was stopped by the user.",
                     modelMs,
                     modelText,
                     testMs,
@@ -522,7 +522,7 @@ function createRunner(deps) {
             }
             if (test.spawnError) {
                 return makeResult("runner_error", startedAt, {
-                    message: `اجرای تست‌های پنهان ممکن نشد: ${test.spawnError}`,
+                    message: `Could not run the hidden tests: ${test.spawnError}`,
                     detail: classify.tailLines(test.stderr, 3).slice(0, 500),
                     modelMs,
                     modelText,
@@ -533,7 +533,7 @@ function createRunner(deps) {
             const raw = await readResultFile(token, dir);
             if (cancelled()) {
                 return makeResult("canceled", startedAt, {
-                    message: "اجرای آزمون توسط کاربر متوقف شد.",
+                    message: "The test run was stopped by the user.",
                     modelMs,
                     modelText,
                     testMs,
@@ -544,13 +544,13 @@ function createRunner(deps) {
             const testLog = classify.tailLines(test.stderr, 4).slice(0, 600);
             let message;
             if (allPassed) {
-                message = `هر ${summary.total} بررسی در ${summary.tasksTotal} تسک قبول شد.`;
+                message = `All ${summary.total} assertions passed across ${summary.tasksTotal} tasks.`;
             } else if (test.timedOut) {
-                message = `اجرای تست‌های پنهان بیش از ${testTimeoutS} ثانیه طول کشید و متوقف شد؛ ${summary.passed} از ${summary.total} بررسی ثبت شد.`;
+                message = `The hidden tests exceeded the ${testTimeoutS}-second limit and were stopped; ${summary.passed} of ${summary.total} assertions were recorded.`;
             } else if (!test.ok && summary.passed === 0 && summary.tasks.every((t) => t.ran === false)) {
-                message = `اجرای تست‌های پنهان ناموفق بود (کد خروج ${test.code == null ? "نامشخص" : test.code})${testLog ? `: ${testLog}` : "."}`;
+                message = `The hidden test process failed (exit code ${test.code == null ? "unknown" : test.code})${testLog ? `: ${testLog}` : "."}`;
             } else {
-                message = `${summary.passed} از ${summary.total} بررسی قبول شد (${summary.tasksPassed} از ${summary.tasksTotal} تسک کامل).`;
+                message = `${summary.passed} of ${summary.total} assertions passed (${summary.tasksPassed} of ${summary.tasksTotal} tasks fully passed).`;
             }
             const result = makeResult(allPassed ? "passed" : "failed", startedAt, {
                 message,
@@ -571,7 +571,7 @@ function createRunner(deps) {
             return result;
         } catch (err) {
             return makeResult("runner_error", startedAt, {
-                message: `خطای غیرمنتظره در اجرای آزمون: ${errorText(err)}`,
+                message: `Unexpected error while running the test: ${errorText(err)}`,
                 modelMs,
                 modelText,
                 testMs,
@@ -609,7 +609,7 @@ function createRunner(deps) {
         const safeHooks = hooks || {};
         const promise = execute(token, model, safeHooks).catch((/** @type {unknown} */ err) =>
             makeResult("runner_error", Date.now(), {
-                message: `خطای غیرمنتظره در اجرای آزمون: ${errorText(err)}`,
+                message: `Unexpected error while running the test: ${errorText(err)}`,
             })
         );
         return {

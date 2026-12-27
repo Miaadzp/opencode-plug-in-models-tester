@@ -8,77 +8,77 @@
  * stream events, exit state, and the hidden test results written in the workspace.
  */
 
-/** Persian reason metadata shared by the panel and the exported report. */
+/** Reason metadata (label, title, and hint) shared by the panel and the exported report. */
 /** @type {Readonly<Record<string, { label: string, title: string, hint: string }>>} */
 const REASONS = Object.freeze({
     auth: {
-        label: "متصل نیست",
-        title: "ارائه‌دهنده متصل نیست (401)",
-        hint: "کلید یا ورود این ارائه‌دهنده در دسترس نیست. یک بار دستور «opencode auth login» را اجرا کنید یا متغیر محیطی کلید API را تنظیم کنید، سپس دوباره تست بگیرید.",
+        label: "Not connected",
+        title: "Provider not connected (401)",
+        hint: "No credentials were found for this provider. Run `opencode auth login` once or set the provider's API key environment variable, then test again.",
     },
     forbidden: {
-        label: "دسترسی ممنوع",
-        title: "دسترسی به این مدل ندارید (403)",
-        hint: "حساب یا کلید شما مجوز استفاده از این مدل را ندارد. دسترسی حساب را در پنل ارائه‌دهنده بررسی کنید.",
+        label: "Access denied",
+        title: "Access to this model is forbidden (403)",
+        hint: "Your account or API key is not allowed to use this model. Check your plan and permissions in the provider dashboard.",
     },
     unavailable: {
-        label: "در دسترس نیست",
-        title: "مدل در دسترس نیست (404)",
-        hint: "این مدل در ارائه‌دهنده پیدا نشد یا حذف شده است؛ ممکن است نام مدل در کاتالوگ به‌روز نباشد یا مدل واقعاً در دسترس نباشد.",
+        label: "Unavailable",
+        title: "Model unavailable (404)",
+        hint: "The provider could not find this model. The catalog entry may be out of date, or the model may no longer be offered.",
     },
     rate_limit: {
-        label: "محدودیت/سهمیه",
-        title: "محدودیت نرخ یا سهمیه (429)",
-        hint: "به سقف درخواست یا سهمیه‌ی ارائه‌دهنده رسیده‌اید. کمی بعد دوباره تلاش کنید یا سهمیه‌ی حساب را بررسی کنید.",
+        label: "Rate limited",
+        title: "Rate limit or quota exceeded (429)",
+        hint: "You have reached the provider's request or quota limit. Wait a moment and try again, or check your plan's quota.",
     },
     billing: {
-        label: "اعتبار ناکافی",
-        title: "اعتبار کافی نیست (402)",
-        hint: "اعتبار حساب ارائه‌دهنده کافی نیست. برای استفاده از این مدل باید اعتبار خریداری یا حساب را شارژ کنید.",
+        label: "Insufficient credit",
+        title: "Insufficient credit (402)",
+        hint: "Your account does not have enough credit for this model. Add credit or update billing in your provider account.",
     },
     network: {
-        label: "خطای شبکه",
-        title: "ارتباط با ارائه‌دهنده برقرار نشد",
-        hint: "اتصال شبکه، DNS، پروکسی یا آدرس سرویس را بررسی کنید و دوباره تست بگیرید.",
+        label: "Network error",
+        title: "Could not reach the provider",
+        hint: "Check your network connection, DNS, proxy and provider endpoint, then test again.",
     },
     timeout: {
-        label: "مهلت تمام شد",
-        title: "مهلت اجرا تمام شد",
-        hint: "مدل در زمان مجاز پاسخ را کامل نکرد. ممکن است مدل کند باشد یا در حال فکر کردن طولانی؛ بعداً دوباره تلاش کنید.",
+        label: "Timed out",
+        title: "The run timed out",
+        hint: "The model did not finish within the time limit. It may be slow or reasoning for a long time; try again later.",
     },
     canceled: {
-        label: "لغو شد",
-        title: "آزمون لغو شد",
-        hint: "اجرای آزمون توسط کاربر متوقف شد.",
+        label: "Canceled",
+        title: "Test canceled",
+        hint: "The test run was stopped by the user.",
     },
     cli_error: {
-        label: "خطای CLI",
-        title: "خطای اجرای OpenCode CLI",
-        hint: "خروجی خطای زیر را بررسی کنید. اگر مشکل ادامه داشت، همان مدل را دستی با «opencode run --model ...» امتحان کنید.",
+        label: "CLI error",
+        title: "OpenCode CLI run failed",
+        hint: "Review the error output below. If the problem persists, try the same model manually with `opencode run --model ...`.",
     },
     runner_error: {
-        label: "خطای ابزار",
-        title: "خطای اجرای تست‌ها",
-        hint: "اجرای فرایندهای کمکی ممکن نشد. مطمئن شوید Node.js 18 یا بالاتر در PATH قرار دارد و دوباره تلاش کنید.",
+        label: "Tool error",
+        title: "Test harness failed",
+        hint: "Helper processes could not be started. Make sure Node.js 18 or newer is on PATH and try again.",
     },
     tests_failed: {
-        label: "رد شد",
-        title: "تست‌های پنهان رد شدند",
-        hint: "مدل کد را تولید کرد اما همه‌ی تست‌های پنهان قبول نشدند. جزئیات هر تسک و مقدار مورد انتظار در برابر مقدار دریافتی را ببینید.",
+        label: "Failed",
+        title: "Hidden tests failed",
+        hint: "The model produced code, but not all hidden assertions passed. Review each task's details, including expected and actual values.",
     },
     passed: {
-        label: "قبول",
-        title: "همه‌ی تست‌ها قبول شدند",
+        label: "Passed",
+        title: "All tests passed",
         hint: "",
     },
 });
 
 /** Statuses an entry can have while a run is in progress or skipped before running. */
 const ENTRY_STATUS = Object.freeze({
-    queued: { label: "در نوبت", tone: "neutral" },
-    running: { label: "در حال اجرا", tone: "accent" },
-    removed: { label: "حذف از لیست انتخاب", tone: "warning" },
-    auth_skipped: { label: "متصل نیست", tone: "danger" },
+    queued: { label: "Queued", tone: "neutral" },
+    running: { label: "Running", tone: "accent" },
+    removed: { label: "Removed from picker", tone: "warning" },
+    auth_skipped: { label: "Not connected", tone: "danger" },
 });
 
 const RE_AUTH =
@@ -344,20 +344,20 @@ function classifyRun(input) {
     if (input.spawnError) {
         const text = String(input.spawnError);
         if (input.program === "node" || /\bnode(?:\.exe)?\b/i.test(text)) {
-            return fail("runner_error", "اجرای فرایند کمکی ممکن نشد: Node.js پیدا نشد یا اجرا نشد.", {
+            return fail("runner_error", "Could not start the helper process: Node.js was not found or failed to start.", {
                 detail: text.slice(0, 500),
             });
         }
-        return fail("cli_error", `اجرای OpenCode CLI ممکن نشد: ${text.slice(0, 500)}`);
+        return fail("cli_error", `Could not start the OpenCode CLI: ${text.slice(0, 500)}`);
     }
     if (input.cancelled) {
-        return fail("canceled", "اجرای آزمون توسط کاربر متوقف شد.");
+        return fail("canceled", "The test run was stopped by the user.");
     }
     if (input.timedOut) {
-        return fail("timeout", `مدل در مهلت ${timeoutS} ثانیه‌ای اجرا را کامل نکرد.`);
+        return fail("timeout", `The model did not finish within the ${timeoutS}-second limit.`);
     }
     if (input.killed) {
-        return fail("canceled", "فرایند اجرای مدل متوقف شد.");
+        return fail("canceled", "The model run was stopped.");
     }
 
     const errors = Array.isArray(input.errors) ? input.errors : [];
@@ -391,13 +391,13 @@ function classifyRun(input) {
         }
     }
     if (code == null) {
-        return fail("cli_error", "OpenCode CLI بدون کد خروج مشخص بسته شد.");
+        return fail("cli_error", "The OpenCode CLI closed without an exit code.");
     }
     return fail(
         "cli_error",
         lines
-            ? `OpenCode CLI با کد خروج ${code} تمام شد: ${lines.slice(0, 600)}`
-            : `OpenCode CLI با کد خروج ${code} تمام شد.`,
+            ? `The OpenCode CLI exited with code ${code}: ${lines.slice(0, 600)}`
+            : `The OpenCode CLI exited with code ${code}.`,
         { exitCode: code }
     );
 }
@@ -408,7 +408,7 @@ function classifyRun(input) {
  */
 function normalizeAssertion(a) {
     /** @type {{ name: string, ok: boolean, expected?: string, actual?: string, message?: string }} */
-    const out = { name: String(a && a.name != null ? a.name : "بررسی"), ok: Boolean(a && a.ok) };
+    const out = { name: String(a && a.name != null ? a.name : "Check"), ok: Boolean(a && a.ok) };
     if (a && a.expected != null) {
         out.expected = String(a.expected);
     }
@@ -469,9 +469,9 @@ function summarizeTests(rawText, taskDefs) {
         } else {
             assertions = [
                 {
-                    name: "اجرای تست‌های این تسک",
+                    name: "Run the hidden tests for this task",
                     ok: false,
-                    actual: "تست‌ها برای این تسک اجرا نشدند (اجرای تست‌ها پیش از این تسک متوقف شد).",
+                    actual: "The tests for this task did not run (the test process stopped before reaching it).",
                 },
             ];
             taskPassed = 0;

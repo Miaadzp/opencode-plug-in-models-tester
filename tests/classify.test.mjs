@@ -34,7 +34,7 @@ test("the real provider.auth line from `opencode run --format json` classifies a
     assert.equal(parsed.errors.length, 1);
     const failure = classify.classifyRun({ exitCode: 1, errors: parsed.errors, stderr: "", stdout: line });
     assert.equal(failure.reason, "auth");
-    assert.equal(failure.label, "متصل نیست");
+    assert.equal(failure.label, "Not connected");
     assert.match(failure.hint, /opencode auth login/);
     assert.match(failure.message, /Login required/);
 });
@@ -45,7 +45,7 @@ test("unknown model / provider.no-route classifies as unavailable (404)", () => 
     const parsed = classify.parseRunStream(line);
     const failure = classify.classifyRun({ exitCode: 1, errors: parsed.errors });
     assert.equal(failure.reason, "unavailable");
-    assert.match(failure.hint, /پیدا نشد|در دسترس/);
+    assert.match(failure.hint, /could not find|out of date/);
     assert.match(failure.message, /Model unavailable/);
 });
 

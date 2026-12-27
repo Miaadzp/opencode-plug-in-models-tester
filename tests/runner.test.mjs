@@ -71,7 +71,7 @@ test("a 401 provider.auth error short-circuits as auth with login advice", async
     assert.equal(result.status, "auth");
     assert.equal(result.ok, false);
     assert.equal(result.reason, "auth");
-    assert.equal(result.label, "متصل نیست");
+    assert.equal(result.label, "Not connected");
     assert.match(result.hint, /opencode auth login/);
     assert.match(result.message, /Login required/);
     assert.equal(result.passed, 0);
@@ -95,7 +95,7 @@ test("a model that writes no code fails the hidden tests (only the buggy debounc
     assert.equal(result.passed, 2);
     assert.equal(result.tasks[1].passed, 2);
     assert.equal(result.tasks[0].passed, 0);
-    assert.match(result.message, /2 از 41/);
+    assert.match(result.message, /2 of 41/);
 });
 
 test("partial work scores per assertion and keeps expected vs actual for failures", async () => {
@@ -135,7 +135,7 @@ test("cancel kills the model process and marks the run canceled", async () => {
     const result = await handle.promise;
     assert.equal(result.status, "canceled");
     assert.equal(result.ok, false);
-    assert.match(result.hint, /توسط کاربر متوقف شد/);
+    assert.match(result.hint, /stopped by the user/);
     assert.ok(Date.now() - started < 5000, "cancel resolves promptly");
 });
 

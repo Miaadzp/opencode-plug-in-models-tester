@@ -202,53 +202,53 @@ function makeContext(assertions) {
 }
 
 async function testTask1(ctx, groupBy) {
-    await ctx.eq("گروه‌بندی اعداد بر اساس زوج و فرد", () =>
+    await ctx.eq("groups numbers by even and odd keys", () =>
         groupBy([1, 2, 3, 4, 5], (n) => (n % 2 === 0 ? "even" : "odd")),
         { even: [2, 4], odd: [1, 3, 5] });
-    await ctx.eq("گروه‌بندی رشته‌ها بر اساس طول", () =>
+    await ctx.eq("groups strings by length using numeric keys", () =>
         groupBy(["a", "b", "cc"], (s) => s.length),
         { 1: ["a", "b"], 2: ["cc"] });
-    await ctx.eq("آرایه‌ی خالی", () => groupBy([], (x) => x), {});
-    await ctx.eq("حفظ ترتیب درون هر گروه", () =>
+    await ctx.eq("returns an empty object for an empty array", () => groupBy([], (x) => x), {});
+    await ctx.eq("preserves the order of elements inside each group", () =>
         groupBy([{ k: "b", v: 1 }, { k: "a", v: 2 }, { k: "b", v: 3 }], (x) => x.k),
         { b: [{ k: "b", v: 1 }, { k: "b", v: 3 }], a: [{ k: "a", v: 2 }] });
-    await ctx.eq("عدم تغییر آرایه‌ی ورودی", () => {
+    await ctx.eq("does not mutate the input array", () => {
         const input = [1, 2, 3, 4];
         const copy = input.slice();
         groupBy(input, (n) => (n % 2 ? "odd" : "even"));
         return { same: input.length === copy.length && input.every((v, i) => v === copy[i]) };
     }, { same: true });
-    await ctx.eq("دریافت ایندکس به عنوان آرگومان دوم", () =>
+    await ctx.eq("passes the index as the second argument", () =>
         groupBy(["a", "b", "c"], (item, index) => (index < 2 ? "early" : "late")),
         { early: ["a", "b"], late: ["c"] });
-    await ctx.eq("تبدیل کلید عددی به کلید رشته‌ای", () =>
+    await ctx.eq("coerces numeric keys to string keys", () =>
         groupBy(["x", "y", "z"], (item, i) => (i === 0 ? 1 : 2)),
         { "1": ["x"], "2": ["y", "z"] });
 }
 
 async function testTask2(ctx, debounce) {
-    await ctx.check("فراخوانی نشدن تابع پیش از پایان تأخیر", async () => {
+    await ctx.check("does not call the function before the delay elapses", async () => {
         let calls = 0;
         const d = debounce(() => { calls++; }, 50);
         d();
         await ctx.sleep(20);
-        return { ok: calls === 0, expected: "0 calls before 50ms", actual: calls + " calls" };
+        return { ok: calls === 0, expected: "0 calls before 50 ms", actual: calls + " calls" };
     });
-    await ctx.check("اجرای تنها یک بار پس از چند فراخوانی پیاپی", async () => {
+    await ctx.check("runs only once after a burst of calls", async () => {
         let calls = 0;
         const d = debounce(() => { calls++; }, 40);
         d(); d(); d(); d(); d();
         await ctx.sleep(110);
         return { ok: calls === 1, expected: "1 call", actual: calls + " calls" };
     });
-    await ctx.eq("استفاده از آرگومان‌های آخرین فراخوانی", async () => {
+    await ctx.eq("uses the arguments of the last call", async () => {
         let got = null;
         const d = debounce((...args) => { got = args; }, 30);
         d(1, "a"); d(2, "b"); d(3, "c");
         await ctx.sleep(90);
         return got;
     }, [3, "c"]);
-    await ctx.eq("حفظ this در زمان اجرا", async () => {
+    await ctx.eq("preserves this at execution time", async () => {
         const obj = {
             tag: "ctx",
             run: null,
@@ -259,7 +259,7 @@ async function testTask2(ctx, debounce) {
         await ctx.sleep(90);
         return obj.seen;
     }, "ctx");
-    await ctx.check("ریست شدن تایمر با هر فراخوانی جدید", async () => {
+    await ctx.check("resets the timer on every new call", async () => {
         let calls = 0;
         const d = debounce(() => { calls++; }, 60);
         d();
@@ -270,7 +270,7 @@ async function testTask2(ctx, debounce) {
         await ctx.sleep(70);
         return { ok: midway === 0 && calls === 1, expected: "midway=0 and final=1", actual: "midway=" + midway + " final=" + calls };
     });
-    await ctx.check("cancel مانع اجرای فراخوانی معلق می‌شود", async () => {
+    await ctx.check("cancel prevents the pending call from running", async () => {
         let calls = 0;
         const d = debounce(() => { calls++; }, 40);
         d();
@@ -280,7 +280,7 @@ async function testTask2(ctx, debounce) {
         await ctx.sleep(80);
         return { ok: calls === 1, expected: "1 call (only the call after cancel)", actual: calls + " calls" };
     });
-    await ctx.check("flush اجرای فوری، مقدار برگشتی و حذف تایمر", async () => {
+    await ctx.check("flush runs immediately, returns the result and clears the timer", async () => {
         let calls = 0;
         const d = debounce((x) => { calls++; return x * 2; }, 50);
         d(21);
@@ -289,7 +289,7 @@ async function testTask2(ctx, debounce) {
         await ctx.sleep(80);
         return { ok: ret === 42 && immediate === 1 && calls === 1, expected: "flush returns 42 and fn runs exactly once", actual: "return=" + ctx.show(ret) + ", immediate=" + immediate + ", total=" + calls };
     });
-    await ctx.check("flush بدون فراخوانی معلق مقدار undefined برمی‌گرداند", async () => {
+    await ctx.check("flush returns undefined when nothing is pending", async () => {
         let calls = 0;
         const d = debounce(() => { calls++; return 7; }, 30);
         const ret = d.flush();
@@ -299,12 +299,12 @@ async function testTask2(ctx, debounce) {
 }
 
 async function testTask3(ctx, retry) {
-    await ctx.eq("موفقیت در تلاش اول", async () => {
+    await ctx.eq("succeeds on the first attempt", async () => {
         let calls = 0;
         const value = await retry(async () => { calls++; return "ok"; }, { retries: 2, delay: 5 });
         return { value, calls };
     }, { value: "ok", calls: 1 });
-    await ctx.eq("تلاش مجدد تا موفقیت و دریافت شماره تلاش", async () => {
+    await ctx.eq("retries until success and passes the attempt number", async () => {
         const seen = [];
         const value = await retry(async (attempt) => {
             seen.push(attempt);
@@ -313,38 +313,38 @@ async function testTask3(ctx, retry) {
         }, { retries: 3, delay: 1 });
         return { value, seen };
     }, { value: "done-3", seen: [1, 2, 3] });
-    await ctx.check("رد کردن با آخرین خطا پس از اتمام تلاش‌ها", async () => {
+    await ctx.check("rejects with the last error after all attempts fail", async () => {
         let calls = 0;
         let caught = null;
         try {
             await retry(async (attempt) => {
                 calls++;
-                throw new Error("خطای " + attempt);
+                throw new Error("boom " + attempt);
             }, { retries: 2, delay: 1 });
         } catch (err) {
             caught = err;
         }
         return {
-            ok: calls === 3 && caught instanceof Error && caught.message === "خطای 3",
-            expected: "3 calls and last error 'خطای 3'",
+            ok: calls === 3 && caught instanceof Error && caught.message === "boom 3",
+            expected: "3 calls and last error 'boom 3'",
             actual: "calls=" + calls + ", error=" + (caught ? caught.message : "none"),
         };
     });
-    await ctx.check("retries صفر فقط یک بار تلاش می‌کند", async () => {
+    await ctx.check("retries: 0 makes exactly one attempt", async () => {
         let calls = 0;
         try {
             await retry(async () => { calls++; throw new Error("x"); }, { retries: 0, delay: 1 });
         } catch (err) {}
         return { ok: calls === 1, expected: "1 call", actual: calls + " calls" };
     });
-    await ctx.check("مقدار پیش‌فرض retries برابر ۳ است (۴ تلاش)", async () => {
+    await ctx.check("defaults to 3 retries (4 attempts)", async () => {
         let calls = 0;
         try {
             await retry(async () => { calls++; throw new Error("x"); });
         } catch (err) {}
         return { ok: calls === 4, expected: "4 calls", actual: calls + " calls" };
     });
-    await ctx.check("انتظار delay بین تلاش‌ها", async () => {
+    await ctx.check("waits delay milliseconds between attempts", async () => {
         let calls = 0;
         const started = Date.now();
         const pending = retry(async () => {
@@ -364,11 +364,11 @@ async function testTask3(ctx, retry) {
             : "value=" + ctx.show(settled.value);
         return {
             ok: midway === 1 && settled.value === "ok" && elapsed >= 100,
-            expected: "1 call at 25ms, resolves to ok after >= 100ms",
-            actual: "midway=" + midway + ", " + outcomeText + ", elapsed=" + elapsed + "ms",
+            expected: "1 call at 25 ms, resolves to ok after >= 100 ms",
+            actual: "midway=" + midway + ", " + outcomeText + ", elapsed=" + elapsed + " ms",
         };
     });
-    await ctx.check("تبدیل پرتاب همزمان (sync throw) به تلاش مجدد", async () => {
+    await ctx.check("treats a synchronous throw as a failed attempt", async () => {
         let calls = 0;
         const value = await retry((attempt) => {
             calls++;
@@ -377,7 +377,7 @@ async function testTask3(ctx, retry) {
         }, { retries: 1, delay: 1 });
         return { ok: value === "ok" && calls === 2, expected: "ok with 2 calls", actual: ctx.show(value) + " with " + calls + " calls" };
     });
-    await ctx.check("حفظ مقدار رد کردن غیر Error در آخرین تلاش", async () => {
+    await ctx.check("rejects with a non-Error rejection value from the last attempt", async () => {
         let calls = 0;
         let caught = null;
         try {
@@ -390,20 +390,20 @@ async function testTask3(ctx, retry) {
 }
 
 async function testTask4(ctx, LRUCache) {
-    await ctx.eq("get مقدار ذخیره‌شده و undefined برای کلید ناموجود", () => {
+    await ctx.eq("get returns the stored value and undefined for a missing key", () => {
         const c = new LRUCache(2);
         c.put("a", 1);
         c.put("b", 2);
         return [c.get("a"), c.get("zz")];
     }, [1, undefined]);
-    await ctx.eq("size تعداد entries را نشان می‌دهد", () => {
+    await ctx.eq("size reports the number of entries", () => {
         const c = new LRUCache(2);
         c.put("a", 1);
         c.put("b", 2);
         c.put("a", 3);
         return c.size;
     }, 2);
-    await ctx.eq("حذف کم‌استفاده‌ترین (LRU) هنگام سرریز ظرفیت", () => {
+    await ctx.eq("evicts the least recently used key when capacity is exceeded", () => {
         const c = new LRUCache(2);
         c.put("a", 1);
         c.put("b", 2);
@@ -411,7 +411,7 @@ async function testTask4(ctx, LRUCache) {
         c.put("c", 3);
         return { hasA: c.has("a"), hasB: c.has("b"), hasC: c.has("c"), size: c.size };
     }, { hasA: true, hasB: false, hasC: true, size: 2 });
-    await ctx.eq("keys ترتیب LRU تا MRU را برمی‌گرداند", () => {
+    await ctx.eq("keys returns the order from least to most recently used", () => {
         const c = new LRUCache(3);
         c.put("a", 1);
         c.put("b", 2);
@@ -419,7 +419,7 @@ async function testTask4(ctx, LRUCache) {
         c.get("a");
         return c.keys();
     }, ["b", "c", "a"]);
-    await ctx.eq("put روی کلید موجود مقدار را به‌روزرسانی و آن را MRU می‌کند", () => {
+    await ctx.eq("put on an existing key updates its value and makes it most recently used", () => {
         const c = new LRUCache(2);
         c.put("a", 1);
         c.put("b", 2);
@@ -427,7 +427,7 @@ async function testTask4(ctx, LRUCache) {
         c.put("c", 3);
         return { hasA: c.has("a"), hasB: c.has("b"), a: c.get("a"), cValue: c.get("c"), size: c.size };
     }, { hasA: true, hasB: false, a: 9, cValue: 3, size: 2 });
-    await ctx.eq("has ترتیب استفاده را تغییر نمی‌دهد", () => {
+    await ctx.eq("has does not change recency", () => {
         const c = new LRUCache(2);
         c.put("a", 1);
         c.put("b", 2);
@@ -435,7 +435,7 @@ async function testTask4(ctx, LRUCache) {
         c.put("c", 3);
         return { h, hasA: c.has("a"), hasB: c.has("b") };
     }, { h: true, hasA: false, hasB: true });
-    await ctx.eq("keys یک کپی جدید برمی‌گرداند و ترتیب را تغییر نمی‌دهد", () => {
+    await ctx.eq("keys returns a fresh copy and does not change recency", () => {
         const c = new LRUCache(2);
         c.put("a", 1);
         c.put("b", 2);
@@ -444,13 +444,13 @@ async function testTask4(ctx, LRUCache) {
         k.reverse();
         return { keys: c.keys(), hasA: c.has("a"), hasB: c.has("b") };
     }, { keys: ["a", "b"], hasA: true, hasB: true });
-    await ctx.eq("ظرفیت ۱ فقط آخرین کلید را نگه می‌دارد", () => {
+    await ctx.eq("capacity 1 keeps only the most recent key", () => {
         const c = new LRUCache(1);
         c.put("a", 1);
         c.put("b", 2);
         return { keys: c.keys(), a: c.get("a"), b: c.get("b"), size: c.size };
     }, { keys: ["b"], a: undefined, b: 2, size: 1 });
-    await ctx.eq("get روی کلید ناموجود ترتیب را تغییر نمی‌دهد", () => {
+    await ctx.eq("get on a missing key does not change recency", () => {
         const c = new LRUCache(2);
         c.put("a", 1);
         c.put("b", 2);
@@ -461,15 +461,15 @@ async function testTask4(ctx, LRUCache) {
 }
 
 async function testTask5(ctx, parseQuery) {
-    await ctx.eq("تجزیه‌ی پایه‌ی query string", () => parseQuery("a=1&b=two"), { a: "1", b: "two" });
-    await ctx.eq("پذیرش علامت ? در ابتدا", () => parseQuery("?x=1&y=2"), { x: "1", y: "2" });
-    await ctx.eq("رشته‌ی خالی و ? تنها", () => [parseQuery(""), parseQuery("?")], [{}, {}]);
-    await ctx.eq("تبدیل + به فاصله و percent-decoding", () => parseQuery("name=Ali+Reza&city=New%20York&fa=%D8%B3%D9%84%D8%A7%D9%85"), { name: "Ali Reza", city: "New York", fa: "سلام" });
-    await ctx.eq("نادیده گرفتن بخش‌های خالی", () => parseQuery("a=1&&b=2&"), { a: "1", b: "2" });
-    await ctx.eq("کلید بدون = مقدار خالی می‌گیرد", () => parseQuery("flag&x=1&empty="), { flag: "", x: "1", empty: "" });
-    await ctx.eq("حفظ = و & کدشده در مقدار", () => parseQuery("eq=a=b&enc=1%262"), { eq: "a=b", enc: "1&2" });
-    await ctx.eq("تکرار کلید: آخرین مقدار برنده است", () => parseQuery("a=1&a=2&a=3"), { a: "3" });
-    await ctx.eq("کدگذاری درصدی معیوب خطا نمی‌دهد و خام می‌ماند", () => parseQuery("bad=%ZZ&ok=%41"), { bad: "%ZZ", ok: "A" });
+    await ctx.eq("parses a basic query string", () => parseQuery("a=1&b=two"), { a: "1", b: "two" });
+    await ctx.eq("accepts a leading question mark", () => parseQuery("?x=1&y=2"), { x: "1", y: "2" });
+    await ctx.eq("handles an empty string and a lone question mark", () => [parseQuery(""), parseQuery("?")], [{}, {}]);
+    await ctx.eq("decodes + as space and performs UTF-8 percent-decoding", () => parseQuery("name=Ali+Reza&city=New%20York&city2=Z%C3%BCrich"), { name: "Ali Reza", city: "New York", city2: "Zürich" });
+    await ctx.eq("ignores empty segments", () => parseQuery("a=1&&b=2&"), { a: "1", b: "2" });
+    await ctx.eq("gives keys without = an empty string value", () => parseQuery("flag&x=1&empty="), { flag: "", x: "1", empty: "" });
+    await ctx.eq("splits on the first = only and keeps decoded & inside values", () => parseQuery("eq=a=b&enc=1%262"), { eq: "a=b", enc: "1&2" });
+    await ctx.eq("a repeated key keeps the last value", () => parseQuery("a=1&a=2&a=3"), { a: "3" });
+    await ctx.eq("a malformed percent-escape does not throw and stays raw", () => parseQuery("bad=%ZZ&ok=%41"), { bad: "%ZZ", ok: "A" });
 }
 
 const TASKS = [
@@ -490,16 +490,16 @@ for (const task of TASKS) {
         const url = pathToFileURL(path.join(process.cwd(), task.file)).href;
         mod = await import(url);
     } catch (err) {
-        record(task, 0, [{ name: "بارگذاری ماژول " + task.file, ok: false, actual: errText(err) }]);
+        record(task, 0, [{ name: "load module " + task.file, ok: false, actual: errText(err) }]);
         continue;
     }
     const target = resolveExport(mod, task.exportName);
     if (typeof target !== "function") {
         record(task, 0, [{
-            name: "یافتن خروجی " + task.exportName,
+            name: "export " + task.exportName,
             ok: false,
-            expected: "خروجی‌گیری تابع یا کلاس " + task.exportName + " از " + task.file,
-            actual: "پیدا نشد",
+            expected: task.file + " exports the function or class " + task.exportName,
+            actual: "not found",
         }]);
         continue;
     }
@@ -508,7 +508,7 @@ for (const task of TASKS) {
     try {
         await task.run(ctx, target);
     } catch (err) {
-        assertions.push({ name: "خطای غیرمنتظره در اجرای تست", ok: false, message: errText(err) });
+        assertions.push({ name: "unexpected error while running the tests", ok: false, message: errText(err) });
     }
     const passed = assertions.filter((a) => a.ok).length;
     record(task, passed, assertions);

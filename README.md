@@ -1,65 +1,63 @@
-<div dir="rtl">
+# Model Test — a model testing plugin for OpenCode Desktop
 
-# Model Test — افزونهٔ تست مدل‌ها برای OpenCode Desktop
+A real, installable plugin for **OpenCode Desktop** that adds a **Test** pill (with a flask icon) to the application title bar and opens a side panel with three tabs: **Models**, **Results**, and **Tasks**. The plugin tests the models currently shown in the OpenCode model picker against 5 real JavaScript coding tasks with 41 hidden assertions, and shows the exact outcome for each model: a pass with a score, failed hidden tests with expected versus actual values, or the precise reason a model could not run.
 
-یک افزونهٔ واقعی و قابل‌نصب برای **OpenCode Desktop** که یک دکمهٔ «تست» (با آیکون فلاسک) به نوار عنوان برنامه اضافه می‌کند و یک پنل کناری با سه زبانهٔ **مدل‌ها**، **نتایج** و **تسک‌ها** باز می‌کند. با این افزونه می‌توانید مدل‌های همین انتخابگر مدل OpenCode را روی ۵ تسک واقعی کدنویسی جاوااسکریپت (با ۴۱ تست پنهان) آزمایش کنید و نتیجهٔ دقیق هر مدل — قبولی با امتیاز، رد شدن تست‌ها با مقدار مورد انتظار در برابر مقدار دریافتی، یا علت دقیق خطا — را ببینید.
+> Tested on **OpenCode Desktop 2.6.7** (Windows). The plugin targets host contract `1.22` (`gui/plugin.toml`).
 
-> روی **OpenCode Desktop 2.6.7** (ویندوز) آزموده شده است. افزونه با قرارداد میزبان `1.22` (`gui/plugin.toml`) کار می‌کند.
+## Features
 
-## امکانات
-
-- **لیست زندهٔ مدل‌ها، بدون لیست ثابت یا کش:** منبع مدل‌ها فقط `Models.List()` — همان لیست فعلی انتخابگر مدل OpenCode — است و با `Models.Changed` هم‌گام می‌ماند. هر بار که «شروع تست» را بزنید، یک snapshot از مدل‌های انتخاب‌شده گرفته می‌شود و فقط همان‌ها آزمایش می‌شوند.
-- **انتخاب و فیلتر:**
-  - پیش‌فرض: مدل‌هایی که در کاتالوگ با `free: true` علامت خورده‌اند.
-  - جستجو در نام مدل، شناسهٔ مدل، ارائه‌دهنده و نام ارائه‌دهنده (با کمی تأخیر کوتاه برای تایپ).
-  - دکمهٔ «فقط رایگان‌ها»، «انتخاب رایگان‌ها»، «انتخاب همه» و «پاک کردن».
-  - چک‌باکس سه‌حالته برای هر ارائه‌دهنده (همه / بعضی / هیچ‌کدام).
-  - عملیات انتخاب روی **مدل‌های نمایش‌داده‌شده** اعمال می‌شود (با احترام به جستجو و فیلتر رایگان).
-  - همهٔ ارائه‌دهنده‌ها نمایش داده می‌شوند؛ برای مدل‌های پولی هشدار هزینه نشان داده می‌شود و انتخاب آن‌ها به عهدهٔ خود شماست.
-- **اجرای واقعی، نه شبیه‌سازی:** برای هر مدل یک پوشهٔ موقت جداگانه ساخته می‌شود و دستور زیر اجرا می‌شود:
+- **Live model list, no hard-coded catalog or cache:** the only source of models is `Models.List()` — the current OpenCode model picker — and the panel stays in sync with `Models.Changed`. Each time you press **Run Tests**, a snapshot of the selected models is taken and only those models are tested.
+- **Selection and filtering:**
+  - Default: models flagged with `free: true` in the catalog.
+  - Search across the model name, model ID, provider ID, and provider name (with a short typing debounce).
+  - **Free only**, **Select Free Models**, **Select All**, and **Clear** actions.
+  - A tri-state checkbox for each provider (all / some / none).
+  - Selection actions apply only to the **currently shown** models (respecting the search query and the free-only filter).
+  - All providers are shown; paid models carry a cost warning, and selecting them is always your choice.
+- **Real execution, not simulation:** each model gets its own temporary workspace and runs:
   ```
   opencode run --model <provider/model> --format json --auto --archived "<prompt>"
   ```
-  مدل باید تسک‌ها را در همان پوشهٔ موقت پیاده‌سازی کند. **تنها بعد از پایان اجرای مدل**، تست‌های پنهان در پوشه کپی و با `node test.mjs` اجرا می‌شوند (تست‌ها هنگام تولید کد در پوشه نیستند). پوشهٔ موقت در پایان پاک می‌شود.
-- **۵ تسک کدنویسی، ۴۱ بررسی پنهان:**
+  The model implements the tasks in that temporary workspace. **Only after the model run finishes** are the hidden tests copied into the workspace and executed with `node test.mjs` (the tests are not present while the model is writing code). The temporary workspace is removed afterwards.
+- **5 coding tasks, 41 hidden assertions:**
 
-  | تسک | فایل | خروجی | بررسی‌ها |
+  | Task | File | Export | Assertions |
   | --- | --- | --- | --- |
-  | گروه‌بندی آرایه | `task1.js` | `groupBy` | ۷ |
-  | رفع باگ debounce | `task2.js` | `debounce` | ۸ |
-  | تلاش مجدد | `task3.js` | `retry` | ۸ |
-  | کش LRU | `task4.js` | `LRUCache` | ۹ |
-  | تجزیهٔ query string | `task5.js` | `parseQuery` | ۹ |
+  | Group array items | `task1.js` | `groupBy` | 7 |
+  | Fix debounce | `task2.js` | `debounce` | 8 |
+  | Retry | `task3.js` | `retry` | 8 |
+  | LRU cache | `task4.js` | `LRUCache` | 9 |
+  | Parse query string | `task5.js` | `parseQuery` | 9 |
 
-  امتیاز هر مدل = تعداد بررسی‌های قبول‌شده از ۴۱. برای تسک `debounce` یک نسخهٔ اولیهٔ باگ‌دار در اختیار مدل قرار می‌گیرد.
-- **محدودیت‌ها:** حداکثر ۲ مدل هم‌زمان، مهلت هر مدل ۹۰ ثانیه، مهلت تست‌های پنهان ۲۰ ثانیه. دکمهٔ «توقف» همهٔ فرایندهای در حال اجرا را می‌کشد و مدل‌های در نوبت را «لغو شد» علامت می‌زند.
-- **گزارش دقیق خطاها:**
-  - «متصل نیست (۴۰۱)» با راهنمای `opencode auth login` یا تنظیم متغیر محیطی کلید API
-  - «دسترسی ممنوع (۴۰۳)»
-  - «در دسترس نیست (۴۰۴)» (مدل پیدا نشد/حذف شده)
-  - «محدودیت نرخ یا سهمیه (۴۲۹)»
-  - «اعتبار ناکافی (۴۰۲)»
-  - خطای شبکه (DNS، اتصال، گواهی و…)
-  - «مهلت تمام شد»، «لغو شد»، «خطای CLI»، «خطای ابزار»
-  - «رد شد» در تست‌ها: جزئیات هر تسک و هر بررسی با مقدار مورد انتظار در برابر مقدار دریافتی
-  - نوع خطا (`provider.no-route`، `provider.auth`، …)، کد HTTP، کد خروج، خروجی stderr و آخرین پیام مدل
-- **کوتاه‌سازی خطای احراز هویت:** بعد از اولین خطای ۴۰۱ یک ارائه‌دهنده، بقیهٔ مدل‌های در نوبت همان ارائه‌دهنده «متصل نیست» علامت می‌خورند و اجرا نمی‌شوند. (فهرست `opencode auth list` فقط برای اطلاع‌رسانی است و هرگز ملاک نهایی نیست؛ چون بعضی ارائه‌دهنده‌های محلی بدون کلید هم کار می‌کنند و ملاک نهایی، نتیجهٔ اجرای واقعی است.)
-- **هم‌گامی با حذف مدل‌ها:** اگر مدلی پیش از نوبتش از لیست انتخابگر حذف شود هرگز اجرا نمی‌شود؛ اگر در میانهٔ اجرا حذف شود، نتیجه‌اش نگه داشته می‌شود اما «حذف از لیست انتخاب» علامت می‌خورد.
-- **گزارش JSON:** دکمه‌های «کپی گزارش JSON» (در کلیپ‌بورد) و «ذخیرهٔ گزارش» (در پوشهٔ داده‌های OpenCode Desktop، زیر `plugin-data/model-test/`).
+  A model's score is the number of passed assertions out of 41. For the `debounce` task, the model starts from a buggy implementation.
+- **Limits:** at most 2 models run at the same time, each model has a 90-second timeout, and the hidden tests have a 20-second timeout. **Stop** terminates every running process and marks queued models as **Canceled**.
+- **Detailed error reporting:**
+  - **Not connected (401)** with guidance to run `opencode auth login` or set the provider's API key environment variable
+  - **Access denied (403)**
+  - **Unavailable (404)** (model not found or removed)
+  - **Rate limited (429)**
+  - **Insufficient credit (402)**
+  - Network errors (DNS, connection, TLS, and so on)
+  - **Timed out**, **Canceled**, **CLI error**, **Tool error**
+  - **Failed** on the hidden tests: per-task and per-assertion details with expected versus actual values
+  - Error type (`provider.no-route`, `provider.auth`, …), HTTP status code, exit code, stderr tail, and the last model message
+- **Authentication short-circuit:** after the first 401 error from a provider, the remaining queued models of that provider are marked **Not connected** and are not run. (`opencode auth list` is informational only and is never the deciding factor, because some local providers work without API keys; the actual run result is what counts.)
+- **Catalog removal tracking:** if a model is removed from the picker before its turn, it is not run; if it is removed while running, its result is kept but the entry is marked **Removed from picker**.
+- **JSON report:** **Copy JSON Report** (to the clipboard) and **Save Report** (to the OpenCode Desktop plugin data folder under `plugin-data/model-test/`).
 
-## پیش‌نیازها
+## Requirements
 
-- **OpenCode Desktop** با پشتیبانی از افزونه‌های GUI (قرارداد ۱.۲۲ یا بالاتر).
-- **Node.js 18 یا بالاتر** در `PATH` (افزونه برای ساخت و پاک‌سازی پوشهٔ موقت و اجرای تست‌ها از `node` استفاده می‌کند).
-- مدل‌ها با همان احراز هویت و تنظیمات OpenCode CLI شما اجرا می‌شوند؛ هر ارائه‌دهنده‌ای که در OpenCode کار می‌کند پشتیبانی می‌شود.
+- **OpenCode Desktop** with GUI plugin support (contract `1.22` or later).
+- **Node.js 18 or newer** on `PATH` (the plugin uses `node` to create and clean up workspaces and to run the hidden tests).
+- Models run with your existing OpenCode CLI authentication and configuration; every provider that works in OpenCode is supported.
 
-## نصب
+## Install
 
-افزونه یک بستهٔ معمولی است: `package.json` با `"exports": { "./gui-experimental": "./gui/plugin.toml" }` پوشهٔ `gui/` را به‌عنوان بخش GUI معرفی می‌کند (همین الگوی مستندات رسمی افزونه‌های GUI اوپن‌کد). دو روش برای نصب دارید.
+The plugin is a regular package: `package.json` exposes `gui/` as its GUI part through `"exports": { "./gui-experimental": "./gui/plugin.toml" }`, following the official OpenCode GUI plugin pattern. There are two ways to install it.
 
-### روش ۱ — افزودن به `"plugins"` در `opencode.json(c)` (روش بسته‌ای/استاندارد)
+### Option 1 — add it to `"plugins"` in `opencode.json(c)` (package/standard method)
 
-در فایل پیکربندی سراسری OpenCode — در ویندوز `%USERPROFILE%\.config\opencode\opencode.json` و در لینوکس/مک `~/.config/opencode/opencode.json` — یا در `opencode.json(c)` پروژهٔ فعال، مسیر این پوشه (یا بعد از انتشار، نام بسته) را به آرایهٔ `plugins` اضافه کنید:
+In your global OpenCode configuration — `%USERPROFILE%\.config\opencode\opencode.json` on Windows or `~/.config/opencode/opencode.json` on Linux/macOS — or in the active project's `opencode.json(c)`, add the path to this folder (or, once published, the package name) to the `plugins` array:
 
 ```json
 {
@@ -69,16 +67,16 @@
 }
 ```
 
-مسیرهای محلی دیگر هم پذیرفته می‌شوند: مسیر مطلق پوشه (`"C:/Users/You/opencode-plug-in-models-tester"`) یا مسیر نسبی (`"./plugins/opencode-plug-in-models-tester"`). اگر بسته را با npm نصب کرده‌اید، نام بسته را قرار دهید.
+Other local path forms are accepted as well: an absolute folder path (`"C:/Users/You/opencode-plug-in-models-tester"`) or a relative path (`"./plugins/opencode-plug-in-models-tester"`). If you installed the package from npm, use the package name.
 
-نکته‌ها:
-- OpenCode Desktop بخش GUI افزونه‌های داخل `opencode.json(c)` سراسری یا پروژهٔ فعال را خودش بارگذاری می‌کند.
-- اگر پوشهٔ افزونه را مستقیم داخل `~/.config/opencode/plugins/` بگذارید (روش ۲)، افزونه بدون ویرایش `opencode.json` هم پیدا می‌شود.
-- اولین بار ممکن است پنجرهٔ تأیید اعتماد (Trust) نمایش داده شود؛ یک‌بار تأیید کنید. اگر فایل‌های افزونه یا قابلیت‌های درخواستی عوض شوند، دوباره پرسیده می‌شود.
+Notes:
+- OpenCode Desktop loads the GUI part of plugins listed in the global or active project `opencode.json(c)` automatically.
+- If you place the plugin folder directly inside `~/.config/opencode/plugins/` (Option 2), the plugin is discovered without editing `opencode.json`.
+- The first launch may show a trust dialog; approve it once. It is shown again if the plugin files or requested capabilities change.
 
-### روش ۲ — کپی مستقیم پوشهٔ `gui` در پوشهٔ plugins (آزموده‌شده)
+### Option 2 — copy the `gui` folder into your plugins folder (tested)
 
-کل محتویات پوشهٔ `gui/` را در پوشه‌ای به نام `model-test` داخل `~/.config/opencode/plugins/` کپی کنید (در ویندوز: `%USERPROFILE%\.config\opencode\plugins\model-test\`):
+Copy the contents of the `gui/` folder into a folder named `model-test` inside `~/.config/opencode/plugins/` (on Windows: `%USERPROFILE%\.config\opencode\plugins\model-test\`):
 
 ```text
 %USERPROFILE%\.config\opencode\plugins\model-test\
@@ -91,82 +89,79 @@
   classify.js
 ```
 
-`plugin.toml` باید **مستقیماً** داخل پوشهٔ `model-test` باشد (نه در زیرپوشه‌ای دیگر). این روش در همین مخزن با اجرای
-`opencode-desktop.exe --plugin-dir <مسیر>\gui` روی OpenCode Desktop 2.6.7 آزموده شده و افزونه بدون نیاز به `node_modules` محلی بارگذاری می‌شود.
+`plugin.toml` must be **directly** inside the `model-test` folder (not in a subfolder). This layout was tested against this repository by launching `opencode-desktop.exe --plugin-dir <repo>\gui` on OpenCode Desktop 2.6.7; the plugin loads without a local `node_modules`.
 
-### فعال‌سازی
+### Enable the plugin
 
-- بعد از نصب، OpenCode Desktop را دوباره باز کنید یا از **Settings ← Extensions ← Plugins** گزینهٔ Reload را بزنید.
-- در نوار عنوان، کنار سایر دکمه‌ها، دکمهٔ «تست» با آیکون فلاسک ظاهر می‌شود.
-- اگر افزونه در **Settings ← Extensions ← Plugins** دیده نشد: مسیر و وجود `plugin.toml` را بررسی کنید، گفت‌وگوی Trust را تأیید کنید و برنامه را دوباره اجرا کنید.
+- After installing, restart OpenCode Desktop or press **Reload** in **Settings ← Extensions ← Plugins**.
+- A **Test** pill with a flask icon appears in the title bar next to the other controls.
+- If the plugin does not appear in **Settings ← Extensions ← Plugins**, check the path and that `plugin.toml` exists, confirm the trust dialog, and restart the application.
 
-## استفاده
+## Usage
 
-1. روی دکمهٔ «تست» در نوار عنوان کلیک کنید تا پنل کناری «تست مدل‌ها» باز شود (زبانهٔ «مدل‌ها»).
-2. لیست مدل‌ها همان کاتالوگ فعلی OpenCode است. ارائه‌دهنده‌ها به‌صورت جمع‌شده نمایش داده می‌شوند؛ با جستجو یا فیلتر «فقط رایگان‌ها» خودبه‌خود باز می‌شوند. مدل‌های رایگان به‌صورت پیش‌فرض تیک خورده‌اند. با تیک زدن ارائه‌دهنده همهٔ مدل‌های نمایش‌داده‌شدهٔ آن انتخاب/لغو می‌شوند.
-3. «شروع تست» را بزنید. پنل به زبانهٔ «نتایج» می‌رود و وضعیت هر مدل را زنده نشان می‌دهد: در نوبت، در حال اجرا، قبول، رد شد، متصل نیست، در دسترس نیست، خطای شبکه، مهلت تمام شد، لغو شد و… .
-4. روی هر مدل در لیست نتایج کلیک کنید تا جزئیاتش را ببینید: پیام و نوع خطا، راهنمای رفع مشکل، خروجی stderr، آخرین پیام مدل و برای تست‌ها، جزئیات هر تسک و هر بررسی (مورد انتظار در برابر دریافتی).
-5. «توقف» اجرای در حال انجام را متوقف می‌کند.
-6. «کپی گزارش JSON» یا «ذخیرهٔ گزارش» خروجی کامل (خلاصه + همهٔ مدل‌ها + نتایج) را در اختیار می‌گذارد.
+1. Click the **Test** pill in the title bar to open the **Model Test** side panel (on the **Models** tab).
+2. The model list is the live OpenCode catalog. Providers are shown as collapsible groups; they expand automatically while a search or the **Free only** filter is active. Free models are selected by default. Ticking a provider checkbox toggles all of its currently shown models.
+3. Press **Run Tests**. The panel switches to the **Results** tab and shows each model's status live: Queued, Running model, Running tests, Passed, Failed, Not connected, Unavailable (404), Network error, Timed out, Canceled, and so on.
+4. Click a model in the results list to inspect its details: message, error type, troubleshooting hint, stderr output, the last model message, and for hidden tests, every task and assertion (expected versus received).
+5. Press **Stop** to terminate a run in progress.
+6. Use **Copy JSON Report** or **Save Report** to get the full report (summary, all models, and all results).
 
-> **هشدار هزینه:** مدل‌های پولی با اعتبار واقعی حساب شما اجرا می‌شوند. انتخاب پیش‌فرض فقط مدل‌های رایگان است و پنل برای مدل‌های پولی هشدار هزینه نشان می‌دهد؛ با این حال اگر آن‌ها را انتخاب کنید، درخواست‌ها به حساب واقعی شما ارسال می‌شود.
+> **Cost warning:** paid models run against your real account credit. The default selection contains free models only, and the panel shows a cost warning whenever a paid model is selected; be aware that running selected paid models sends real requests to your provider account.
 
-## امنیت و حریم خصوصی
+## Security and privacy
 
-- کد تولیدشده توسط مدل در یک **پوشهٔ موقت ایزوله** (خارج از پروژهٔ شما) با Node اجرا می‌شود و پوشه در پایان هر مدل پاک می‌شود. با این حال این کد، کد واقعی و اجراشدنی است؛ افزونه را فقط با مدل‌ها و ارائه‌دهندگانی استفاده کنید که به آن‌ها اعتماد دارید.
-- اجرای مدل با `--auto` و در همان پوشهٔ موقت انجام می‌شود و تست‌های پنهان فقط پس از پایان تولید کد در پوشه کپی می‌شوند.
-- افزونه کلیدهای API را نمی‌خواند، ذخیره نمی‌کند و خروجی نمی‌گیرد؛ فرایند `opencode run` با همان پیکربندی و احراز هویت OpenCode خودتان اجرا می‌شود.
-- افزونه فقط مجوز `process` را از میزبان می‌خواهد (برای ساخت پوشهٔ موقت، اجرای `opencode run` و اجرای `node test.mjs`).
+- Code generated by a model is executed with Node.js inside an **isolated temporary workspace** (outside your project), and that workspace is removed after each model finishes. The generated code is still real, executable code; use this plugin only with models and providers you trust.
+- The model runs with `--auto` inside that temporary workspace, and the hidden tests are copied in only after the model finishes generating code.
+- The plugin never reads, stores, or outputs API keys; the `opencode run` process uses your existing OpenCode configuration and authentication.
+- The plugin requests only the `process` capability from the host (to create workspaces, run `opencode run`, and run `node test.mjs`).
 
-## عیب‌یابی
+## Troubleshooting
 
-| نشانه | راه‌حل |
+| Symptom | Resolution |
 | --- | --- |
-| «خطای ابزار» / Node.js پیدا نشد | `node --version` را در ترمینال بررسی کنید (باید ۱۸ یا بالاتر باشد). `node` باید در `PATH` باشد و برنامه را از همان محیط اجرا کنید. |
-| «متصل نیست (۴۰۱)» | یک بار `opencode auth login` را برای آن ارائه‌دهنده اجرا کنید یا متغیر محیطی کلید API را تنظیم کنید و دوباره تست بگیرید. |
-| «مدل در دسترس نیست (۴۰۴)» | این مدل در ارائه‌دهنده یا کاتالوگ در دسترس نیست؛ مدل دیگری را امتحان کنید. |
-| «محدودیت نرخ یا سهمیه (۴۲۹)» / «اعتبار ناکافی (۴۰۲)» | کمی بعد دوباره تلاش کنید یا سهمیه/اعتبار حساب ارائه‌دهنده را بررسی کنید. |
-| «خطای CLI» | متن خطا و stderr در جزئیات مدل و آخرین پیام مدل را ببینید؛ همان مدل را دستی با `opencode run --model ...` امتحان کنید. |
-| دکمهٔ «تست» در نوار عنوان نیست | نصب (روش ۱ یا ۲)، تأیید Trust و Reload/اجرای مجدد برنامه را بررسی کنید. |
-| پنل باز است ولی مدلی نمایش داده نمی‌شود | باید حداقل یک ارائه‌دهنده/مدل در انتخابگر مدل خود OpenCode وجود داشته باشد. |
+| **Tool error** / Node.js not found | Check `node --version` in a terminal (it must be 18 or newer). `node` must be on `PATH`, and the application must be launched from an environment that includes it. |
+| **Not connected (401)** | Run `opencode auth login` once for that provider, or set its API key environment variable, then test again. |
+| **Model unavailable (404)** | The model is not available from the provider or the catalog; try another model. |
+| **Rate limited (429)** / **Insufficient credit (402)** | Wait a moment and try again, or check your provider account quota and credit. |
+| **CLI error** | Review the error text and stderr in the model details and the last model message; try the same model manually with `opencode run --model ...`. |
+| The **Test** pill is missing from the title bar | Check the installation (Option 1 or Option 2), approve the trust dialog, and reload or restart the application. |
+| The panel is open but no models are listed | At least one provider/model must be available in the OpenCode model picker. |
 
-## توسعه و آزمون
+## Development and testing
 
 ```bash
 npm install
-npm test          # ۲۴ تست واحد و یکپارچه با CLI ساختگی (بدون تماس با شبکه)
-npm run typecheck # بررسی نوع‌ها با TypeScript روی gui/
+npm test          # 24 unit and integration tests against a fake CLI (no network calls)
+npm run typecheck # TypeScript type checking over gui/
 ```
 
-ساختار پروژه:
+Project structure:
 
 ```text
 gui/
-  plugin.toml     شناسهٔ افزونه: model-test، قرارداد 1.22، entry: init.js، capabilities: ["process"]
-  init.js         نیمهٔ پنجره: سرویس‌ها، سیگنال‌ها، هم‌گامی با کاتالوگ زنده، صف اجرا، شروع/توقف، گزارش
-  panel.js        رندر پنل فارسی (راست‌به‌چپ): زبانه‌های مدل‌ها، نتایج و تسک‌ها
-  runner.js       اجرای یک مدل: پوشهٔ موقت → opencode run → کپی تست‌های پنهان → node test.mjs → پاک‌سازی
-  classify.js     دسته‌بندی خطاهای ارائه‌دهنده/شبکه/مهلت و خلاصه‌سازی نتایج تست‌های پنهان
-  tasks.js        تعریف ۵ تسک، پرامپت، تست‌های پنهان و ثابت‌ها
-  selection.js    توابع خالص انتخاب، فیلتر و کاتالوگ
+  plugin.toml     plugin manifest: id model-test, contract 1.22, entry init.js, capabilities ["process"]
+  init.js         window half: services, signals, live catalog sync, run queue, start/stop, reports
+  panel.js        panel renderer (English, left-to-right): Models, Results, and Tasks tabs
+  runner.js       single-model run: temp workspace → opencode run → copy hidden tests → node test.mjs → cleanup
+  classify.js     classifies provider/network/timeout errors and summarizes hidden test results
+  tasks.js        definition of the 5 tasks, the model prompt, hidden tests, and constants
+  selection.js    pure selection, filtering, and catalog helpers
 tests/
   classify.test.mjs  selection.test.mjs  runner.test.mjs
-  fixtures/fake-cli.mjs     CLI ساختگی با حالت‌های success / auth / empty / buggy / slow
-  fixtures/solutions/       پاسخ‌های درست ۵ تسک برای حالت success
-  helpers/mock-process.mjs  پیاده‌سازی ساختگی Process.Spawn با child_process واقعی
+  fixtures/fake-cli.mjs     fake CLI with success / auth / empty / buggy / slow modes
+  fixtures/solutions/       correct solutions for the 5 tasks used by the success mode
+  helpers/mock-process.mjs  fake Process.Spawn implemented with real child_process
 ```
 
-- آزمون دستی سریع بدون دست‌زدن به داده‌های واقعی برنامه:
+- Quick manual launch that does not touch your real application data:
 
   ```powershell
   $env:RUNE_DIRS_ROOT = "$env:TEMP\mt-demo"
-  & "$env:LOCALAPPDATA\Programs\ai.opencode.desktop\opencode-desktop.exe" --plugin-dir "<مسیر مخزن>\gui"
+  & "$env:LOCALAPPDATA\Programs\ai.opencode.desktop\opencode-desktop.exe" --plugin-dir "<repo>\gui"
   ```
 
-- نیمهٔ پنجرهٔ افزونه به `fs` دسترسی ندارد؛ همهٔ کارهای فایل‌سیستم و پوشهٔ موقت از طریق `Process.Spawn("node", ...)` انجام می‌شود. خروجی تست‌ها و نتایج در یک فایل JSONL داخل پوشهٔ موقت نوشته و سپس خوانده می‌شود.
+- The window half of the plugin has no access to `fs`; all filesystem and temporary workspace work is performed through `Process.Spawn("node", ...)`. Test output and results are written to a JSONL file inside the temporary workspace and then read back.
 
-## مجوز
+## License
 
-MIT — فایل [LICENSE](LICENSE) را ببینید.
-
-</div>
+MIT — see the [LICENSE](LICENSE) file.
