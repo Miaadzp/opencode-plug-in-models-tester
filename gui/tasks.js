@@ -10,8 +10,30 @@
 const MODEL_TIMEOUT_S = 90;
 const TEST_TIMEOUT_S = 20;
 const CONCURRENCY = 2;
+const QUICK_TIMEOUT_S = 30;
+const QUICK_CONCURRENCY = 3;
 const RESULT_FILE = ".model-test-result.jsonl";
 const TEST_FILE = "test.mjs";
+
+/**
+ * Creates one random arithmetic question for Quick check mode. Two random three-digit
+ * numbers are used so the answer cannot be guessed or memorized across runs.
+ * @param {() => number} [rand] injectable random source for tests
+ */
+function createQuickQuestion(rand) {
+    const r = typeof rand === "function" ? rand : Math.random;
+    const pick = (/** @type {number} */ min, /** @type {number} */ max) =>
+        min + Math.min(max - min, Math.floor(r() * (max - min + 1)));
+    const a = pick(100, 999);
+    const b = pick(100, 999);
+    const expected = a + b;
+    return {
+        a,
+        b,
+        expected,
+        prompt: `Reply with only the final number and nothing else. What is ${a} + ${b}?`,
+    };
+}
 
 const TASKS = [
     { id: "task1", file: "task1.js", title: "groupBy", exportName: "groupBy", assertions: 7 },
@@ -522,6 +544,9 @@ module.exports = {
     MODEL_TIMEOUT_S,
     TEST_TIMEOUT_S,
     CONCURRENCY,
+    QUICK_TIMEOUT_S,
+    QUICK_CONCURRENCY,
+    createQuickQuestion,
     RESULT_FILE,
     TEST_FILE,
     TASKS,

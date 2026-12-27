@@ -59,7 +59,7 @@ function plural(count, singular, pluralForm) {
  *   free: boolean, paid: boolean, status: string, phase?: string | null, durationMs?: number | null,
  *   result?: any, removedMidRun?: boolean, note?: string | null
  * }} RunEntry
- * @typedef {{ startedAt: number, finishedAt?: number | null, cancelled?: boolean, entries: RunEntry[] }} RunLike
+ * @typedef {{ startedAt: number, finishedAt?: number | null, cancelled?: boolean, mode?: string, entries: RunEntry[] }} RunLike
  * @typedef {{
  *   total: number, done: number, queued: number, running: number, passed: number, failed: number,
  *   notConnected: number, errors: number, canceled: number, removed: number
@@ -250,11 +250,12 @@ function headerSection(env, live) {
     /** @type {import("./selection.js").TestModel[]} */
     const models = live;
     const chosen = models.reduce((n, m) => n + (state.selected.has(m.key) ? 1 : 0), 0);
+    const quickMode = state.mode === "quick";
     return ui.col(HEADER, [
         ui.row({ ...ROW, gap: 8 }, [
             ui.button({
                 key: "mt-start",
-                text: state.running ? "Testing…" : "Run Tests",
+                text: state.running ? "Testing…" : quickMode ? "Run Quick Check" : "Run Tests",
                 icon: "flask",
                 variant: "primary",
                 size: "small",
@@ -284,11 +285,31 @@ function headerSection(env, live) {
                 dir: "ltr",
             }),
         ]),
-        ui.row(ROW, [
+        ui.row({ key: "mt-mode-row", w: "full", gap: 6, align: "center" }, [
+            ui.pill({
+                key: "mt-mode-full",
+                text: "Full benchmark",
+                icon: "task",
+                tone: "success",
+                pressed: !quickMode,
+                onPress: () => env.actions.setMode("full"),
+            }),
+            ui.pill({
+                key: "mt-mode-quick",
+                text: "Quick check",
+                icon: "clock",
+                tone: "success",
+                pressed: quickMode,
+                onPress: () => env.actions.setMode("quick"),
+            }),
+        ]),
+        ui.row({ key: "mt-mode-info", w: "full", gap: 6, align: "center" }, [
             ui.icon("info", { size: 13, color: "text-muted" }),
             ui.text(
-                `5 coding tasks · 41 hidden assertions · each model runs in its own temporary workspace with node test.mjs`,
-                { size: 11, weight: "regular", lineHeight: 16, color: "text-muted", truncate: true, grow: 1, minW: 0, dir: "ltr" }
+                quickMode
+                    ? `Quick check: one random arithmetic question per model · reply only the final number · ${num(tasks.QUICK_TIMEOUT_S)}s limit`
+                    : `${num(tasks.TASKS.length)} coding tasks · ${num(tasks.TOTAL_ASSERTIONS)} hidden assertions · each model runs in its own temporary workspace with node test.mjs`,
+                { size: 11, weight: "regular", lineHeight: 16, color: "text-muted", wrap: true, grow: 1, minW: 0, dir: "ltr" }
             ),
         ]),
     ]);
@@ -346,8 +367,8 @@ function emptyResults(env) {
             textAlign: "center",
         }),
         ui.text(
-            "Select the models you want to test on the Models tab, then choose Run Tests. By default, every free model currently shown in the OpenCode model picker is selected.",
-            { ...T_SMALL_UI, textAlign: "center", maxW: 330 }
+            "Select the models you want to test on the Models tab, then press Run Tests. Full benchmark runs 5 coding tasks with 41 hidden assertions; Quick check asks one fast arithmetic question. By default, every free model currently shown in the OpenCode model picker is selected.",
+            { ...T_SMALL_UI, textAlign: "center", maxW: 340 }
         ),
         ui.button({
             key: "mt-go-models",
@@ -412,6 +433,11 @@ function progressCard(env, run, counts) {
         ui.row(ROW, [
             ui.box({ w: 7, h: 7, radius: 4, fill: dotFill }),
             ui.text(label, { size: 12.5, weight: "semibold", lineHeight: 18, color: "text-strong", dir: "ltr", noWrap: true }),
+            ui.badge({
+                key: "run-mode",
+                text: run.mode === "quick" ? "Quick check" : "Full benchmark",
+                variant: run.mode === "quick" ? "accent" : "neutral",
+            }),
             ui.spacer(),
             ui.text(`${num(counts.done)} of ${num(counts.total)} ${plural(counts.total, "model", "models")} · ${fmtSeconds(elapsed)}`, {
                 size: 11.5,
@@ -475,15 +501,20 @@ function actionsRow(env, run) {
             onPress: () => env.actions.exportReport(),
         }),
         ui.spacer(),
-        ui.text(`Concurrency ${num(tasks.CONCURRENCY)} · ${num(tasks.MODEL_TIMEOUT_S)}s timeout`, {
-            size: 10.5,
-            weight: "regular",
-            lineHeight: 15,
-            color: "text-muted",
-            noWrap: true,
-            dir: "ltr",
-            shrink: true,
-        }),
+        ui.text(
+            run && run.mode === "quick"
+                ? `Concurrency ${num(tasks.QUICK_CONCURRENCY)} · ${num(tasks.QUICK_TIMEOUT_S)}s timeout`
+                : `Concurrency ${num(tasks.CONCURRENCY)} · ${num(tasks.MODEL_TIMEOUT_S)}s timeout`,
+            {
+                size: 10.5,
+                weight: "regular",
+                lineHeight: 15,
+                color: "text-muted",
+                noWrap: true,
+                dir: "ltr",
+                shrink: true,
+            }
+        ),
     ]);
 }
 
@@ -724,11 +755,24 @@ function detailCard(env, run, state) {
             metrics.push(metric("Score", result.percent != null ? `${num(result.percent)}%` : "—", result.ok ? "status-success" : "status-danger"));
             metrics.push(metric("Tasks passed", `${num(result.tasksPassed)}/${num(result.tasksTotal)}`));
         }
+        if (result.mode === "quick" && result.quick) {
+            metrics.push(metric("Question", `${num(result.quick.a)} + ${num(result.quick.b)}`));
+            metrics.push(metric("Expected", num(result.quick.expected)));
+            metrics.push(
+                metric(
+                    "Answered",
+                    result.quick.answered != null ? num(result.quick.answered) : "—",
+                    result.ok ? "status-success" : "status-danger"
+                )
+            );
+        }
         if (entry.durationMs != null) {
             metrics.push(metric("Total time", fmtSeconds(entry.durationMs)));
         }
         if (result.modelMs != null && result.testMs != null) {
             metrics.push(metric("Model / Tests", `${fmtSeconds(result.modelMs)} / ${fmtSeconds(result.testMs)}`));
+        } else if (result.mode === "quick" && result.modelMs != null) {
+            metrics.push(metric("Response time", fmtSeconds(result.modelMs)));
         }
         if (metrics.length > 0) {
             children.push(ui.row({ key: "detail-metrics", w: "full", gap: 6, wrap: true, align: "center" }, metrics));
@@ -1078,9 +1122,12 @@ function modelsTab(env) {
 /** @param {any} env */
 function tasksTab(env) {
     const children = [
-        ui.text("This plugin runs 5 JavaScript coding tasks against the selected models.", { ...T_WRAP_UI, w: "full" }),
         ui.text(
-            "Each model works in its own temporary workspace, started with `opencode run --format json --auto --archived`. Only after the model finishes are the hidden tests copied into the workspace and executed with `node test.mjs`. Each model's score is computed from 41 hidden assertions in total.",
+            `Full benchmark mode runs these ${num(tasks.TASKS.length)} JavaScript coding tasks against the selected models. Quick check mode instead asks one random arithmetic question per model and does not use these tasks.`,
+            { ...T_WRAP_UI, w: "full" }
+        ),
+        ui.text(
+            `In Full benchmark each model works in its own temporary workspace, started with \`opencode run --format json --auto --archived\`. Only after the model finishes are the hidden tests copied into the workspace and executed with \`node test.mjs\`. Each model's score is computed from ${num(tasks.TOTAL_ASSERTIONS)} hidden assertions in total.`,
             { ...T_SMALL_UI, w: "full" }
         ),
     ];
@@ -1120,7 +1167,14 @@ function tasksTab(env) {
     children.push(
         ui.col({ key: "task-rules", w: "full", gap: 5, pad: 10, radius: 10, fill: "surface-1" }, [
             ui.text("Run Rules", { ...T_H2, dir: "ltr", w: "full" }),
-            ui.text("• Each model runs once per test run; at most 2 models run at the same time and each model has a 90-second limit.", T_SMALL_UI),
+            ui.text(
+                `• Full benchmark: each model runs once per test run; at most ${num(tasks.CONCURRENCY)} models run at the same time and each model has a ${num(tasks.MODEL_TIMEOUT_S)}-second limit.`,
+                T_SMALL_UI
+            ),
+            ui.text(
+                `• Quick check: one random arithmetic question per model (answer with only the final number); at most ${num(tasks.QUICK_CONCURRENCY)} models run at the same time with a ${num(tasks.QUICK_TIMEOUT_S)}-second limit, with no workspace or tool auto-approval.`,
+                T_SMALL_UI
+            ),
             ui.text("• The first authentication error (401) from a provider marks the remaining queued models of that provider as Not connected.", T_SMALL_UI),
             ui.text("• A model removed from the OpenCode model picker while a run is in progress is marked as Removed from picker.", T_SMALL_UI),
             ui.text("• The Stop button terminates every running process, and the remaining models are recorded as Canceled.", T_SMALL_UI),

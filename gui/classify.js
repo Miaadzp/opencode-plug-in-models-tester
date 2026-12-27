@@ -71,6 +71,16 @@ const REASONS = Object.freeze({
         title: "All tests passed",
         hint: "",
     },
+    quick_passed: {
+        label: "Passed",
+        title: "Quick check passed",
+        hint: "",
+    },
+    quick_failed: {
+        label: "Failed",
+        title: "Quick check failed",
+        hint: "The provider connection works, but the model did not give the expected answer to a simple arithmetic question. Try again; if it keeps failing, the model may be unsuitable or too slow for this check.",
+    },
 });
 
 /** Statuses an entry can have while a run is in progress or skipped before running. */
@@ -513,6 +523,34 @@ function clipText(text, max) {
     return s.length > max ? s.slice(0, Math.max(0, max - 1)) + "…" : s;
 }
 
+/**
+ * Extracts the final integer from a Quick check reply and compares it with the expected sum.
+ * Thousands separators (for example "1,402"), markdown emphasis, and surrounding prose are
+ * tolerated; the last integer in the reply is treated as the model's final answer.
+ * @param {string | null | undefined} text
+ * @param {number} expected
+ * @returns {{ ok: boolean, answered: number | null }}
+ */
+function evaluateQuickAnswer(text, expected) {
+    const cleaned = String(text == null ? "" : text)
+        .replace(/[`*_]/g, " ")
+        .replace(/[\u00A0\u2009\u202F]/g, " ");
+    const matches = cleaned.match(/-?\d[\d,]*(?:\.\d+)?/g) || [];
+    let answered = null;
+    for (let i = matches.length - 1; i >= 0; i--) {
+        const token = matches[i].replace(/,/g, "");
+        if (!/^-?\d+$/.test(token)) {
+            continue;
+        }
+        const value = Number(token);
+        if (Number.isFinite(value)) {
+            answered = value;
+            break;
+        }
+    }
+    return { ok: answered === expected, answered };
+}
+
 module.exports = {
     REASONS,
     ENTRY_STATUS,
@@ -527,4 +565,5 @@ module.exports = {
     summarizeTests,
     tailLines,
     clipText,
+    evaluateQuickAnswer,
 };

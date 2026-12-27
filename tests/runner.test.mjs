@@ -139,6 +139,95 @@ test("cancel kills the model process and marks the run canceled", async () => {
     assert.ok(Date.now() - started < 5000, "cancel resolves promptly");
 });
 
+const QUICK = {
+    a: 123,
+    b: 456,
+    expected: 579,
+    prompt: "Reply with only the final number and nothing else. What is 123 + 456?",
+};
+
+test("quick check passes when the model answers the arithmetic question correctly", async () => {
+    const { runner, Process } = runnerFor("quick-ok");
+    const phases = [];
+    const handle = runner.run(makeModel("fake", "fast-model"), { onPhase: (p) => phases.push(p) }, {
+        mode: "quick",
+        quick: QUICK,
+    });
+    const result = await handle.promise;
+    assert.equal(result.status, "passed");
+    assert.equal(result.reason, "quick_passed");
+    assert.equal(result.label, "Passed");
+    assert.equal(result.title, "Quick check passed");
+    assert.equal(result.ok, true);
+    assert.equal(result.mode, "quick");
+    assert.equal(result.passed, 1);
+    assert.equal(result.total, 1);
+    assert.equal(result.percent, 100);
+    assert.deepEqual(result.quick, { ...QUICK, answered: 579 });
+    assert.equal(result.tasks, null);
+    assert.equal(result.testMs, null);
+    assert.ok(result.modelMs >= 0);
+    assert.match(result.message, /123 \+ 456 = 579/);
+    assert.deepEqual(phases, ["model"]);
+    // Only the CLI process is started: no workspace helpers and no `node test.mjs`.
+    assert.equal(Process.started.length, 1);
+    const cliCall = Process.started[0];
+    assert.ok(cliCall.spec.args.includes("run"));
+    assert.ok(cliCall.spec.args.includes("fake/fast-model"));
+    assert.ok(cliCall.spec.args.includes(QUICK.prompt));
+    assert.ok(!cliCall.spec.args.includes("--auto"), "quick check does not auto-approve tools");
+    assert.equal(cliCall.spec.cwd, undefined, "quick check needs no workspace");
+});
+
+test("quick check fails with quick_failed when the model gives a wrong answer", async () => {
+    const { runner } = runnerFor("quick-wrong");
+    const result = await runner.run(makeModel("fake", "wrong-model"), {}, { mode: "quick", quick: QUICK }).promise;
+    assert.equal(result.status, "failed");
+    assert.equal(result.reason, "quick_failed");
+    assert.equal(result.label, "Failed");
+    assert.equal(result.title, "Quick check failed");
+    assert.equal(result.ok, false);
+    assert.equal(result.mode, "quick");
+    assert.equal(result.passed, 0);
+    assert.equal(result.total, 1);
+    assert.equal(result.quick.answered, 580);
+    assert.match(result.message, /Wrong answer: the model replied 580/);
+    assert.match(result.hint, /arithmetic question/);
+});
+
+test("quick check reports a non-numeric reply as a failed quick check", async () => {
+    const { runner } = runnerFor("quick-text");
+    const result = await runner.run(makeModel("fake", "chatty-model"), {}, { mode: "quick", quick: QUICK }).promise;
+    assert.equal(result.status, "failed");
+    assert.equal(result.reason, "quick_failed");
+    assert.equal(result.quick.answered, null);
+    assert.match(result.message, /did not return a numeric answer/);
+    assert.match(result.modelText, /not sure/);
+});
+
+test("quick check uses its own short timeout", async () => {
+    const { runner } = runnerFor("slow", { quickTimeoutS: 0.4 });
+    const result = await runner.run(makeModel("fake", "almost-slow"), {}, { mode: "quick", quick: QUICK }).promise;
+    assert.equal(result.status, "timeout");
+    assert.equal(result.reason, "timeout");
+    assert.equal(result.mode, "quick");
+    assert.match(result.message, /0\.4/);
+});
+
+test("quick check can be canceled and reports canceled", async () => {
+    const { runner } = runnerFor("slow", { quickTimeoutS: 20 });
+    const handle = runner.run(makeModel("fake", "cancelled"), {}, { mode: "quick", quick: QUICK });
+    await delay(250);
+    const started = Date.now();
+    handle.cancel();
+    const result = await handle.promise;
+    assert.equal(result.status, "canceled");
+    assert.equal(result.reason, "canceled");
+    assert.equal(result.mode, "quick");
+    assert.equal(result.ok, false);
+    assert.ok(Date.now() - started < 5000, "cancel resolves promptly");
+});
+
 test("a missing CLI command is reported as a runner error", async () => {
     const Process = createMockProcess();
     const runner = createRunner({ Process, App: { CliCommand: () => null } });

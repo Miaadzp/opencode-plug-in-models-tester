@@ -1,6 +1,11 @@
 # Model Test — a model testing plugin for OpenCode Desktop
 
-A real, installable plugin for **OpenCode Desktop** that adds a **Test** pill (with a flask icon) to the application title bar and opens a side panel with three tabs: **Models**, **Results**, and **Tasks**. The plugin tests the models currently shown in the OpenCode model picker against 5 real JavaScript coding tasks with 41 hidden assertions, and shows the exact outcome for each model: a pass with a score, failed hidden tests with expected versus actual values, or the precise reason a model could not run.
+A real, installable plugin for **OpenCode Desktop** that adds a **Test** pill (with a flask icon) to the application title bar and opens a side panel with three tabs: **Models**, **Results**, and **Tasks**. The plugin tests the models currently shown in the OpenCode model picker in one of two modes:
+
+- **Quick check** — one random arithmetic question per model, answered with a single short `opencode run` call. This is a fast way to verify connectivity, authentication, quota, latency, and basic instruction following.
+- **Full benchmark** — 5 real JavaScript coding tasks with 41 hidden assertions, scored per assertion with expected versus actual values.
+
+For every model the plugin shows the exact outcome: a pass with a score, failed checks with details, or the precise reason a model could not run (for example 401, 403, 404, 429, 402, network error, or timeout).
 
 > Tested on **OpenCode Desktop 2.6.7** (Windows). The plugin targets host contract `1.22` (`gui/plugin.toml`).
 
@@ -14,12 +19,18 @@ A real, installable plugin for **OpenCode Desktop** that adds a **Test** pill (w
   - A tri-state checkbox for each provider (all / some / none).
   - Selection actions apply only to the **currently shown** models (respecting the search query and the free-only filter).
   - All providers are shown; paid models carry a cost warning, and selecting them is always your choice.
-- **Real execution, not simulation:** each model gets its own temporary workspace and runs:
-  ```
-  opencode run --model <provider/model> --format json --auto --archived "<prompt>"
-  ```
-  The model implements the tasks in that temporary workspace. **Only after the model run finishes** are the hidden tests copied into the workspace and executed with `node test.mjs` (the tests are not present while the model is writing code). The temporary workspace is removed afterwards.
-- **5 coding tasks, 41 hidden assertions:**
+- **Two run modes, selectable in the panel header:**
+  - **Quick check:** asks one randomly generated addition question (two random three-digit numbers) with:
+    ```
+    opencode run --model <provider/model> --format json --archived "Reply with only the final number and nothing else. What is <a> + <b>?"
+    ```
+    No temporary workspace is created and `--auto` is not passed, so tools are not auto-approved. The question is generated once per run and shared by all models in that run, so results are comparable while answers cannot be memorized. The final integer in the model's reply is compared with the correct sum (thousands separators, markdown emphasis, and surrounding prose are tolerated). At most 3 models run at the same time, each with a 30-second limit.
+  - **Full benchmark:** each model gets its own temporary workspace and runs:
+    ```
+    opencode run --model <provider/model> --format json --auto --archived "<prompt>"
+    ```
+    The model implements the 5 tasks in that temporary workspace. **Only after the model run finishes** are the hidden tests copied into the workspace and executed with `node test.mjs` (the tests are not present while the model is writing code). The temporary workspace is removed afterwards. This mode is the default.
+- **5 coding tasks, 41 hidden assertions (Full benchmark):**
 
   | Task | File | Export | Assertions |
   | --- | --- | --- | --- |
@@ -30,7 +41,7 @@ A real, installable plugin for **OpenCode Desktop** that adds a **Test** pill (w
   | Parse query string | `task5.js` | `parseQuery` | 9 |
 
   A model's score is the number of passed assertions out of 41. For the `debounce` task, the model starts from a buggy implementation.
-- **Limits:** at most 2 models run at the same time, each model has a 90-second timeout, and the hidden tests have a 20-second timeout. **Stop** terminates every running process and marks queued models as **Canceled**.
+- **Limits:** in Full benchmark, at most 2 models run at the same time, each model has a 90-second timeout, and the hidden tests have a 20-second timeout. In Quick check, at most 3 models run at the same time with a 30-second timeout. **Stop** terminates every running process and marks queued models as **Canceled**.
 - **Detailed error reporting:**
   - **Not connected (401)** with guidance to run `opencode auth login` or set the provider's API key environment variable
   - **Access denied (403)**
@@ -39,11 +50,12 @@ A real, installable plugin for **OpenCode Desktop** that adds a **Test** pill (w
   - **Insufficient credit (402)**
   - Network errors (DNS, connection, TLS, and so on)
   - **Timed out**, **Canceled**, **CLI error**, **Tool error**
-  - **Failed** on the hidden tests: per-task and per-assertion details with expected versus actual values
+  - **Failed** in Full benchmark: per-task and per-assertion details with expected versus actual values
+  - **Failed** in Quick check: the question, expected sum, the model's answer, and the raw reply (wrong answer, non-numeric reply, or empty reply)
   - Error type (`provider.no-route`, `provider.auth`, …), HTTP status code, exit code, stderr tail, and the last model message
 - **Authentication short-circuit:** after the first 401 error from a provider, the remaining queued models of that provider are marked **Not connected** and are not run. (`opencode auth list` is informational only and is never the deciding factor, because some local providers work without API keys; the actual run result is what counts.)
 - **Catalog removal tracking:** if a model is removed from the picker before its turn, it is not run; if it is removed while running, its result is kept but the entry is marked **Removed from picker**.
-- **JSON report:** **Copy JSON Report** (to the clipboard) and **Save Report** (to the OpenCode Desktop plugin data folder under `plugin-data/model-test/`).
+- **JSON report:** **Copy JSON Report** (to the clipboard) and **Save Report** (to the OpenCode Desktop plugin data folder under `plugin-data/model-test/`). The report records the run mode, the Quick check question and expected answer (when applicable), the concurrency and timeout used, and every model's result.
 
 ## Requirements
 
@@ -100,18 +112,22 @@ Copy the contents of the `gui/` folder into a folder named `model-test` inside `
 ## Usage
 
 1. Click the **Test** pill in the title bar to open the **Model Test** side panel (on the **Models** tab).
-2. The model list is the live OpenCode catalog. Providers are shown as collapsible groups; they expand automatically while a search or the **Free only** filter is active. Free models are selected by default. Ticking a provider checkbox toggles all of its currently shown models.
-3. Press **Run Tests**. The panel switches to the **Results** tab and shows each model's status live: Queued, Running model, Running tests, Passed, Failed, Not connected, Unavailable (404), Network error, Timed out, Canceled, and so on.
-4. Click a model in the results list to inspect its details: message, error type, troubleshooting hint, stderr output, the last model message, and for hidden tests, every task and assertion (expected versus received).
-5. Press **Stop** to terminate a run in progress.
-6. Use **Copy JSON Report** or **Save Report** to get the full report (summary, all models, and all results).
+2. Choose the run mode in the panel header: **Full benchmark** (5 coding tasks, 41 hidden assertions; default) or **Quick check** (one random arithmetic question per model). The button next to the mode pills reads **Run Tests** in Full benchmark mode and **Run Quick Check** in Quick check mode. The mode cannot be changed while a run is in progress.
+3. The model list is the live OpenCode catalog. Providers are shown as collapsible groups; they expand automatically while a search or the **Free only** filter is active. Free models are selected by default. Ticking a provider checkbox toggles all of its currently shown models.
+4. Press **Run Tests** (or **Run Quick Check**). The panel switches to the **Results** tab and shows each model's status live: Queued, Running model, Running tests, Passed, Failed, Not connected, Unavailable (404), Network error, Timed out, Canceled, and so on. The results header shows a **Quick check** or **Full benchmark** badge for the current run.
+5. Click a model in the results list to inspect its details: message, error type, troubleshooting hint, stderr output, the last model message, and:
+   - in Full benchmark, every task and hidden assertion (expected versus received);
+   - in Quick check, the question, expected answer, the model's parsed answer, and its response time.
+6. Press **Stop** to terminate a run in progress.
+7. Use **Copy JSON Report** or **Save Report** to get the full report (summary, all models, and all results).
 
 > **Cost warning:** paid models run against your real account credit. The default selection contains free models only, and the panel shows a cost warning whenever a paid model is selected; be aware that running selected paid models sends real requests to your provider account.
 
 ## Security and privacy
 
 - Code generated by a model is executed with Node.js inside an **isolated temporary workspace** (outside your project), and that workspace is removed after each model finishes. The generated code is still real, executable code; use this plugin only with models and providers you trust.
-- The model runs with `--auto` inside that temporary workspace, and the hidden tests are copied in only after the model finishes generating code.
+- In Full benchmark, the model runs with `--auto` inside that temporary workspace, and the hidden tests are copied in only after the model finishes generating code.
+- Quick check does not create a workspace, does not pass `--auto` (tools are not auto-approved), and asks only a single arithmetic question.
 - The plugin never reads, stores, or outputs API keys; the `opencode run` process uses your existing OpenCode configuration and authentication.
 - The plugin requests only the `process` capability from the host (to create workspaces, run `opencode run`, and run `node test.mjs`).
 
@@ -124,6 +140,7 @@ Copy the contents of the `gui/` folder into a folder named `model-test` inside `
 | **Model unavailable (404)** | The model is not available from the provider or the catalog; try another model. |
 | **Rate limited (429)** / **Insufficient credit (402)** | Wait a moment and try again, or check your provider account quota and credit. |
 | **CLI error** | Review the error text and stderr in the model details and the last model message; try the same model manually with `opencode run --model ...`. |
+| **Failed — Quick check failed** | The provider connection works, but the model answered the arithmetic question incorrectly or did not reply with a number (for example it added extra text or refused). Try again; a model that keeps failing may be unsuitable or too slow for this check. |
 | The **Test** pill is missing from the title bar | Check the installation (Option 1 or Option 2), approve the trust dialog, and reload or restart the application. |
 | The panel is open but no models are listed | At least one provider/model must be available in the OpenCode model picker. |
 
@@ -131,7 +148,7 @@ Copy the contents of the `gui/` folder into a folder named `model-test` inside `
 
 ```bash
 npm install
-npm test          # 24 unit and integration tests against a fake CLI (no network calls)
+npm test          # 31 unit and integration tests against a fake CLI (no network calls)
 npm run typecheck # TypeScript type checking over gui/
 ```
 
@@ -142,13 +159,13 @@ gui/
   plugin.toml     plugin manifest: id model-test, contract 1.22, entry init.js, capabilities ["process"]
   init.js         window half: services, signals, live catalog sync, run queue, start/stop, reports
   panel.js        panel renderer (English, left-to-right): Models, Results, and Tasks tabs
-  runner.js       single-model run: temp workspace → opencode run → copy hidden tests → node test.mjs → cleanup
-  classify.js     classifies provider/network/timeout errors and summarizes hidden test results
-  tasks.js        definition of the 5 tasks, the model prompt, hidden tests, and constants
+  runner.js       single-model run: Full benchmark (temp workspace → opencode run → copy hidden tests → node test.mjs → cleanup) or Quick check (one arithmetic prompt → check numeric answer)
+  classify.js     classifies provider/network/timeout errors, summarizes hidden test results, and evaluates Quick check answers
+  tasks.js        definition of the 5 tasks, the model prompt, hidden tests, the random Quick check question, and constants
   selection.js    pure selection, filtering, and catalog helpers
 tests/
   classify.test.mjs  selection.test.mjs  runner.test.mjs
-  fixtures/fake-cli.mjs     fake CLI with success / auth / empty / buggy / slow modes
+  fixtures/fake-cli.mjs     fake CLI with success / auth / empty / buggy / slow / quick-ok / quick-wrong / quick-text modes
   fixtures/solutions/       correct solutions for the 5 tasks used by the success mode
   helpers/mock-process.mjs  fake Process.Spawn implemented with real child_process
 ```

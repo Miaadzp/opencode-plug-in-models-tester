@@ -25,6 +25,19 @@ if (mode === "auth") {
     process.exit(1);
 }
 
+if (mode === "quick-ok" || mode === "quick-wrong" || mode === "quick-text") {
+    const prompt = process.argv.slice(3).join(" ");
+    const match = /What is (\d+) \+ (\d+)\?/.exec(prompt);
+    let text = "I am not sure.";
+    if (mode !== "quick-text" && match) {
+        const sum = Number(match[1]) + Number(match[2]) + (mode === "quick-wrong" ? 1 : 0);
+        text = String(sum);
+    }
+    emit({ type: "text", sessionID: "ses_fake", part: { text } });
+    emit({ type: "step_finish" });
+    process.exit(0);
+}
+
 if (mode === "slow") {
     emit({ type: "text", part: { text: "still working" } });
     setInterval(() => {}, 1000);

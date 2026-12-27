@@ -26,11 +26,12 @@ const { createRunner } = require("./runner.js");
  *
  * @typedef {{
  *   id: number, startedAt: number, finishedAt: number | null, cancelled: boolean, finished: boolean,
- *   workers: number, entries: RunEntry[], authFailed: Set<string>, active: Set<any>
+ *   mode: "full" | "quick", quick: { a: number, b: number, expected: number, prompt: string } | null,
+ *   workers: number, concurrency: number, timeoutSeconds: number, entries: RunEntry[], authFailed: Set<string>, active: Set<any>
  * }} RunState
  *
  * @typedef {{
- *   tab: string, query: string, freeOnly: boolean, selected: Set<string>, known: Set<string>,
+ *   tab: string, mode: "full" | "quick", query: string, freeOnly: boolean, selected: Set<string>, known: Set<string>,
  *   touched: Set<string>, expanded: Set<string>, running: boolean, run: RunState | null, selectedKey: string | null
  * }} PluginState
  */
@@ -50,6 +51,7 @@ module.exports = plugin.defineWindow((ctx) => {
     /** @type {PluginState} */
     const state = {
         tab: "models",
+        mode: "full",
         query: "",
         freeOnly: false,
         selected: new Set(),
@@ -120,9 +122,11 @@ module.exports = plugin.defineWindow((ctx) => {
      * @param {string} status
      * @param {string} reason
      * @param {string} message
+     * @param {"full" | "quick"} [mode]
      */
-    function makeSkippedResult(status, reason, message) {
+    function makeSkippedResult(status, reason, message, mode) {
         const info = classify.reasonInfo(reason);
+        const quick = mode === "quick";
         return {
             ok: false,
             status,
@@ -130,6 +134,8 @@ module.exports = plugin.defineWindow((ctx) => {
             label: info.label,
             title: info.title,
             hint: info.hint,
+            mode: quick ? "quick" : "full",
+            quick: null,
             message,
             detail: "",
             errorType: "",
@@ -138,9 +144,9 @@ module.exports = plugin.defineWindow((ctx) => {
             score: null,
             percent: null,
             passed: 0,
-            total: tasks.TOTAL_ASSERTIONS,
+            total: quick ? 1 : tasks.TOTAL_ASSERTIONS,
             tasksPassed: 0,
-            tasksTotal: tasks.TASKS.length,
+            tasksTotal: quick ? 0 : tasks.TASKS.length,
             tasks: null,
             durationMs: 0,
             modelMs: null,
@@ -169,6 +175,10 @@ module.exports = plugin.defineWindow((ctx) => {
             );
             return;
         }
+        const mode = state.mode === "quick" ? "quick" : "full";
+        const quick = mode === "quick" ? tasks.createQuickQuestion() : null;
+        const workers = mode === "quick" ? tasks.QUICK_CONCURRENCY : tasks.CONCURRENCY;
+        const timeoutSeconds = mode === "quick" ? tasks.QUICK_TIMEOUT_S : tasks.MODEL_TIMEOUT_S;
         /** @type {RunState} */
         const run = {
             id: ++runSeq,
@@ -176,7 +186,11 @@ module.exports = plugin.defineWindow((ctx) => {
             finishedAt: null,
             cancelled: false,
             finished: false,
-            workers: tasks.CONCURRENCY,
+            mode,
+            quick,
+            workers,
+            concurrency: workers,
+            timeoutSeconds,
             entries: picked.map((m) => ({
                 key: m.key,
                 providerId: m.providerId,
@@ -203,7 +217,7 @@ module.exports = plugin.defineWindow((ctx) => {
         state.tab = "results";
         state.selectedKey = run.entries[0].key;
         fire();
-        for (let i = 0; i < tasks.CONCURRENCY; i++) {
+        for (let i = 0; i < workers; i++) {
             task.spawn(() => workerLoop(run));
         }
     }
@@ -234,7 +248,8 @@ module.exports = plugin.defineWindow((ctx) => {
                     entry.result = makeSkippedResult(
                         "auth",
                         "auth",
-                        "Skipped because another model from the same provider failed authentication (401)."
+                        "Skipped because another model from the same provider failed authentication (401).",
+                        run.mode
                     );
                     fire();
                     continue;
@@ -250,7 +265,8 @@ module.exports = plugin.defineWindow((ctx) => {
                     entry.result = makeSkippedResult(
                         "runner_error",
                         "runner_error",
-                        `Unexpected error while running the test: ${err instanceof Error ? err.message : String(err)}`
+                        `Unexpected error while running the test: ${err instanceof Error ? err.message : String(err)}`,
+                        run.mode
                     );
                 }
             }
@@ -297,7 +313,8 @@ module.exports = plugin.defineWindow((ctx) => {
                         entry.phase = phase;
                         fire();
                     },
-                }
+                },
+                { mode: run.mode, quick: run.quick }
             );
             run.active.add(handle);
             if (run.cancelled) {
@@ -308,7 +325,8 @@ module.exports = plugin.defineWindow((ctx) => {
             result = makeSkippedResult(
                 "runner_error",
                 "runner_error",
-                `Unexpected error while running the test: ${err instanceof Error ? err.message : String(err)}`
+                `Unexpected error while running the test: ${err instanceof Error ? err.message : String(err)}`,
+                run.mode
             );
         } finally {
             if (handle) {
@@ -361,15 +379,16 @@ module.exports = plugin.defineWindow((ctx) => {
         if (counts.removed > 0) parts.push(`Removed from picker ${panel.num(counts.removed)}`);
         const totalLabel = `${panel.num(counts.total)} ${counts.total === 1 ? "model" : "models"}`;
         const description = `${totalLabel}: ${parts.join(" · ") || "No results recorded"}`;
+        const noun = run.mode === "quick" ? "Quick check" : "Test run";
 
         if (run.cancelled) {
-            Toast.Info("Test run stopped", description);
+            Toast.Info(`${noun} stopped`, description);
         } else if (counts.passed === counts.total) {
-            Toast.Success("Test run complete — all models passed", description);
+            Toast.Success(`${noun} complete — all models passed`, description);
         } else if (counts.passed === 0) {
-            Toast.Error("Test run complete — no model passed", description);
+            Toast.Error(`${noun} complete — no model passed`, description);
         } else {
-            Toast.Info("Test run complete", description);
+            Toast.Info(`${noun} complete`, description);
         }
     }
 
@@ -386,7 +405,8 @@ module.exports = plugin.defineWindow((ctx) => {
                 entry.result = makeSkippedResult(
                     "canceled",
                     "canceled",
-                    "The test run was stopped by the user; this model was canceled before it started."
+                    "The test run was stopped by the user; this model was canceled before it started.",
+                    run.mode
                 );
             }
         }
@@ -414,9 +434,12 @@ module.exports = plugin.defineWindow((ctx) => {
             startedAt: new Date(run.startedAt).toISOString(),
             finishedAt: run.finishedAt ? new Date(run.finishedAt).toISOString() : null,
             cancelled: run.cancelled,
-            concurrency: tasks.CONCURRENCY,
-            timeoutSeconds: tasks.MODEL_TIMEOUT_S,
-            totalAssertions: tasks.TOTAL_ASSERTIONS,
+            mode: run.mode === "quick" ? "quick" : "full",
+            quick: run.quick || null,
+            concurrency:
+                run.concurrency || (run.mode === "quick" ? tasks.QUICK_CONCURRENCY : tasks.CONCURRENCY),
+            timeoutSeconds: run.timeoutSeconds,
+            totalAssertions: run.mode === "quick" ? 1 : tasks.TOTAL_ASSERTIONS,
             summary: counts,
             entries: run.entries.map((entry) => ({
                 key: entry.key,
@@ -485,6 +508,17 @@ module.exports = plugin.defineWindow((ctx) => {
                 return;
             }
             state.tab = tab;
+            fire();
+        },
+        /** @param {string} mode */
+        setMode(mode) {
+            if (state.running) {
+                return;
+            }
+            if (mode !== "full" && mode !== "quick") {
+                return;
+            }
+            state.mode = mode;
             fire();
         },
         /** @param {string} key */
@@ -663,7 +697,7 @@ module.exports = plugin.defineWindow((ctx) => {
     ctx.AddPanel({
         id: "main",
         title: "Model Test",
-        description: "Run real coding tasks with hidden tests on the selected OpenCode models",
+        description: "Run a quick arithmetic check or a full coding benchmark with hidden tests on the selected OpenCode models",
         icon: "flask",
         width: 460,
         render: (view, props) => panel.render(env, view, props),

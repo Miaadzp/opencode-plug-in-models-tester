@@ -157,3 +157,37 @@ test("task definitions add up to 41 hidden assertions", () => {
     );
     assert.equal(tasks.TOTAL_ASSERTIONS, 41);
 });
+
+test("evaluateQuickAnswer extracts the final integer and compares it with the expected sum", () => {
+    assert.deepEqual(classify.evaluateQuickAnswer("1402", 1402), { ok: true, answered: 1402 });
+    assert.deepEqual(classify.evaluateQuickAnswer("  **1,402.** ", 1402), { ok: true, answered: 1402 });
+    assert.deepEqual(classify.evaluateQuickAnswer("523 + 879 = 1402", 1402), { ok: true, answered: 1402 });
+    assert.deepEqual(classify.evaluateQuickAnswer("The answer is 1401.", 1402), { ok: false, answered: 1401 });
+    assert.deepEqual(classify.evaluateQuickAnswer("I cannot help with that.", 1402), { ok: false, answered: null });
+    assert.deepEqual(classify.evaluateQuickAnswer("", 1402), { ok: false, answered: null });
+    assert.deepEqual(classify.evaluateQuickAnswer(null, 1402), { ok: false, answered: null });
+    assert.equal(classify.reasonInfo("quick_failed").label, "Failed");
+    assert.equal(classify.reasonInfo("quick_failed").title, "Quick check failed");
+    assert.equal(classify.reasonInfo("quick_passed").label, "Passed");
+});
+
+test("createQuickQuestion builds a random addition question with a matching prompt", () => {
+    const low = tasks.createQuickQuestion(() => 0);
+    assert.deepEqual(low, {
+        a: 100,
+        b: 100,
+        expected: 200,
+        prompt: "Reply with only the final number and nothing else. What is 100 + 100?",
+    });
+    const high = tasks.createQuickQuestion(() => 0.999999);
+    assert.equal(high.a, 999);
+    assert.equal(high.b, 999);
+    assert.equal(high.expected, 1998);
+    const real = tasks.createQuickQuestion();
+    assert.ok(real.a >= 100 && real.a <= 999);
+    assert.ok(real.b >= 100 && real.b <= 999);
+    assert.equal(real.expected, real.a + real.b);
+    assert.ok(real.prompt.includes(`${real.a} + ${real.b}?`));
+    assert.equal(tasks.QUICK_TIMEOUT_S, 30);
+    assert.equal(tasks.QUICK_CONCURRENCY, 3);
+});

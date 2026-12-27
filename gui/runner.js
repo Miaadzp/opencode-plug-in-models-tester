@@ -1,13 +1,16 @@
 "use strict";
 
 /**
- * Runs one real coding assessment against one model.
+ * Runs one model assessment. Two modes are supported:
  *
- * For every model a fresh temporary directory is created outside the project, the model is
- * asked to solve the tasks with `opencode run --format json --auto --archived`, and only after
- * that process exits are the hidden tests written into the workspace and executed with
- * `node test.mjs`. Everything file-system related goes through short `node -e` helper
- * processes because the window half has no direct file-system access.
+ * - Full benchmark (default): a fresh temporary directory is created outside the project, the
+ *   model is asked to solve the tasks with `opencode run --format json --auto --archived`, and
+ *   only after that process exits are the hidden tests written into the workspace and executed
+ *   with `node test.mjs`. Everything file-system related goes through short `node -e` helper
+ *   processes because the window half has no direct file-system access.
+ * - Quick check: one random arithmetic question is sent with a single `opencode run` call (no
+ *   workspace, no tool auto-approval, shorter timeout) and the numeric reply is compared to the
+ *   expected sum.
  *
  * Plain CommonJS: `tests/runner.test.mjs` drives it with a Process mock built on child_process.
  */
@@ -148,7 +151,7 @@ function createStreamParser() {
  */
 
 /**
- * @param {{ Process: any, App: any, tasks?: typeof defaultTasks, modelTimeoutS?: number, testTimeoutS?: number }} deps
+ * @param {{ Process: any, App: any, tasks?: typeof defaultTasks, modelTimeoutS?: number, testTimeoutS?: number, quickTimeoutS?: number }} deps
  */
 function createRunner(deps) {
     const Process = deps.Process;
@@ -156,6 +159,7 @@ function createRunner(deps) {
     const tasksMod = deps.tasks || defaultTasks;
     const modelTimeoutS = deps.modelTimeoutS || tasksMod.MODEL_TIMEOUT_S;
     const testTimeoutS = deps.testTimeoutS || tasksMod.TEST_TIMEOUT_S;
+    const quickTimeoutS = deps.quickTimeoutS || tasksMod.QUICK_TIMEOUT_S || 30;
 
     /**
      * Spawns a process and collects its output. Never rejects.
@@ -318,7 +322,12 @@ function createRunner(deps) {
 
     /** @param {string} status @param {number} startedAt @param {Record<string, any>} [extra] @returns {Record<string, any>} */
     function makeResult(status, startedAt, extra) {
-        const reason = status === "failed" ? "tests_failed" : status;
+        const reason =
+            extra && typeof extra.reason === "string" && extra.reason !== ""
+                ? extra.reason
+                : status === "failed"
+                  ? "tests_failed"
+                  : status;
         const info = classify.reasonInfo(reason);
         /** @type {Record<string, any>} */
         const base = {
@@ -328,6 +337,8 @@ function createRunner(deps) {
             label: info.label,
             title: info.title,
             hint: info.hint,
+            mode: "full",
+            quick: /** @type {any} */ (null),
             message: "",
             detail: "",
             errorType: "",
@@ -377,13 +388,176 @@ function createRunner(deps) {
     }
 
     /**
+     * Quick check: ask one random arithmetic question with a single short `opencode run` call.
+     * No workspace, starter files, hidden tests or tool auto-approval are involved, so this
+     * finishes much faster than the full benchmark.
+     *
      * @param {CancelToken} token
      * @param {import("./selection.js").TestModel} model
      * @param {RunHooks} hooks
+     * @param {{ a: number, b: number, expected: number, prompt: string } | null | undefined} quick
+     * @param {number} startedAt
      * @returns {Promise<any>}
      */
-    async function execute(token, model, hooks) {
+    async function executeQuick(token, model, hooks, quick, startedAt) {
+        const phase = (/** @type {string} */ p) => {
+            if (hooks && typeof hooks.onPhase === "function") {
+                try {
+                    hooks.onPhase(p);
+                } catch {
+                    // Listener errors never break a run.
+                }
+            }
+        };
+        const cancelled = () => token.cancelled;
+        const question =
+            quick &&
+            typeof quick.prompt === "string" &&
+            quick.prompt !== "" &&
+            Number.isFinite(quick.a) &&
+            Number.isFinite(quick.b) &&
+            Number.isFinite(quick.expected)
+                ? quick
+                : defaultTasks.createQuickQuestion();
+        /** @type {Record<string, number | string>} */
+        const quickInfo = {
+            a: question.a,
+            b: question.b,
+            expected: question.expected,
+            prompt: question.prompt,
+        };
+
+        let modelMs = /** @type {number | null} */ (null);
+        let modelText = "";
+        try {
+            const cli = App && typeof App.CliCommand === "function" ? App.CliCommand() : null;
+            if (!cli || typeof cli.program !== "string" || cli.program === "") {
+                return makeResult("runner_error", startedAt, {
+                    mode: "quick",
+                    quick: quickInfo,
+                    message: "The OpenCode CLI command is not available in this window.",
+                });
+            }
+            if (cancelled()) {
+                return makeResult("canceled", startedAt, {
+                    mode: "quick",
+                    quick: quickInfo,
+                    message: "The test run was stopped by the user.",
+                });
+            }
+
+            phase("model");
+            const parser = createStreamParser();
+            const errTail = tailCollector(16000);
+            const cliArgs = Array.from(cli.args || [])
+                .map((a) => String(a))
+                .concat([
+                    "run",
+                    "--model",
+                    `${model.providerId}/${model.modelId}`,
+                    "--format",
+                    "json",
+                    "--archived",
+                    question.prompt,
+                ]);
+            const modelStarted = Date.now();
+            const run = await spawnCollect(token, cli.program, cliArgs, {
+                timeout: quickTimeoutS,
+                onStdoutLine: parser.onLine,
+                onStderr: errTail.push,
+            });
+            modelMs = Date.now() - modelStarted;
+            const parsed = parser.result();
+            const reply = parsed.texts[0] || "";
+            modelText = classify.clipText(reply, 500);
+            const stderrTail = errTail.text().slice(-4000);
+
+            const runFailure = classify.classifyRun({
+                exitCode: run.code,
+                timedOut: run.timedOut,
+                killed: run.killed,
+                cancelled: cancelled(),
+                errors: parsed.errors,
+                stderr: errTail.text(),
+                spawnError: run.spawnError,
+                program: cli.program,
+                timeoutS: quickTimeoutS,
+            });
+            if (runFailure) {
+                return fromFailure(runFailure, startedAt, {
+                    mode: "quick",
+                    quick: quickInfo,
+                    modelMs,
+                    modelText,
+                    logs: { stderrTail },
+                });
+            }
+            if (cancelled()) {
+                return makeResult("canceled", startedAt, {
+                    mode: "quick",
+                    quick: quickInfo,
+                    message: "The test run was stopped by the user.",
+                    modelMs,
+                    modelText,
+                });
+            }
+
+            const verdict = classify.evaluateQuickAnswer(reply, question.expected);
+            const snippet = classify.clipText(reply, 120);
+            let message;
+            if (verdict.ok) {
+                message = `Correct answer: ${question.a} + ${question.b} = ${question.expected}.`;
+            } else if (verdict.answered == null) {
+                message =
+                    snippet === ""
+                        ? `The model finished without returning an answer. Expected ${question.expected} for ${question.a} + ${question.b}.`
+                        : `The model did not return a numeric answer (replied "${snippet}"). Expected ${question.expected} for ${question.a} + ${question.b}.`;
+            } else {
+                message = `Wrong answer: the model replied ${verdict.answered} but ${question.a} + ${question.b} = ${question.expected}.`;
+            }
+            return makeResult(verdict.ok ? "passed" : "failed", startedAt, {
+                reason: verdict.ok ? "quick_passed" : "quick_failed",
+                mode: "quick",
+                quick: {
+                    ...quickInfo,
+                    answered: verdict.answered,
+                },
+                message,
+                modelMs,
+                modelText,
+                passed: verdict.ok ? 1 : 0,
+                total: 1,
+                tasksPassed: verdict.ok ? 1 : 0,
+                tasksTotal: 0,
+                tasks: null,
+                percent: verdict.ok ? 100 : 0,
+                score: verdict.ok ? 1 : 0,
+                exitCode: run.code,
+                logs: { stderrTail },
+            });
+        } catch (err) {
+            return makeResult("runner_error", startedAt, {
+                mode: "quick",
+                quick: quickInfo,
+                message: `Unexpected error while running the test: ${errorText(err)}`,
+                modelMs,
+                modelText,
+            });
+        }
+    }
+
+    /**
+     * @param {CancelToken} token
+     * @param {import("./selection.js").TestModel} model
+     * @param {RunHooks} hooks
+     * @param {{ mode?: string, quick?: { a: number, b: number, expected: number, prompt: string } | null }} [options]
+     * @returns {Promise<any>}
+     */
+    async function execute(token, model, hooks, options) {
         const startedAt = Date.now();
+        if (options && options.mode === "quick") {
+            return executeQuick(token, model, hooks, options.quick || null, startedAt);
+        }
         const phase = (/** @type {string} */ p) => {
             if (hooks && typeof hooks.onPhase === "function") {
                 try {
@@ -585,8 +759,9 @@ function createRunner(deps) {
      * Starts one model run, returning its promise and a cancel function.
      * @param {import("./selection.js").TestModel} model
      * @param {RunHooks} [hooks]
+     * @param {{ mode?: string, quick?: { a: number, b: number, expected: number, prompt: string } | null }} [options]
      */
-    function run(model, hooks) {
+    function run(model, hooks, options) {
         /** @type {CancelToken} */
         const token = {
             cancelled: false,
@@ -607,8 +782,11 @@ function createRunner(deps) {
         };
         /** @type {RunHooks} */
         const safeHooks = hooks || {};
-        const promise = execute(token, model, safeHooks).catch((/** @type {unknown} */ err) =>
+        const safeOptions = options || {};
+        const mode = safeOptions.mode === "quick" ? "quick" : "full";
+        const promise = execute(token, model, safeHooks, safeOptions).catch((/** @type {unknown} */ err) =>
             makeResult("runner_error", Date.now(), {
+                mode,
                 message: `Unexpected error while running the test: ${errorText(err)}`,
             })
         );
