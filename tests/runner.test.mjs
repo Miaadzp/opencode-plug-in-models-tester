@@ -205,13 +205,41 @@ test("quick check reports a non-numeric reply as a failed quick check", async ()
     assert.match(result.modelText, /not sure/);
 });
 
+test("quick check accepts a correct answer written as a decimal", async () => {
+    const { runner } = runnerFor("quick-decimal");
+    const result = await runner.run(makeModel("fake", "decimal-model"), {}, { mode: "quick", quick: QUICK }).promise;
+    assert.equal(result.status, "passed");
+    assert.equal(result.reason, "quick_passed");
+    assert.equal(result.total, 1);
+    assert.equal(result.tasksTotal, 0);
+    assert.equal(result.quick.answered, 579);
+    assert.match(result.message, /123 \+ 456 = 579/);
+});
+
 test("quick check uses its own short timeout", async () => {
     const { runner } = runnerFor("slow", { quickTimeoutS: 0.4 });
     const result = await runner.run(makeModel("fake", "almost-slow"), {}, { mode: "quick", quick: QUICK }).promise;
     assert.equal(result.status, "timeout");
     assert.equal(result.reason, "timeout");
     assert.equal(result.mode, "quick");
+    assert.equal(result.total, 1);
+    assert.equal(result.tasksTotal, 0);
     assert.match(result.message, /0\.4/);
+});
+
+test("quick check errors keep quick totals and include the question", async () => {
+    const { runner } = runnerFor("auth");
+    const result = await runner.run(makeModel("fake", "no-auth"), {}, { mode: "quick", quick: QUICK }).promise;
+    assert.equal(result.status, "auth");
+    assert.equal(result.reason, "auth");
+    assert.equal(result.mode, "quick");
+    assert.equal(result.ok, false);
+    assert.equal(result.total, 1);
+    assert.equal(result.tasksTotal, 0);
+    assert.equal(result.tasks, null);
+    assert.deepEqual(result.quick, QUICK);
+    assert.equal(result.modelMs != null, true);
+    assert.equal(result.quick.answered, undefined);
 });
 
 test("quick check can be canceled and reports canceled", async () => {
@@ -225,7 +253,23 @@ test("quick check can be canceled and reports canceled", async () => {
     assert.equal(result.reason, "canceled");
     assert.equal(result.mode, "quick");
     assert.equal(result.ok, false);
+    assert.equal(result.total, 1);
+    assert.equal(result.tasksTotal, 0);
+    assert.deepEqual(result.quick, QUICK);
     assert.ok(Date.now() - started < 5000, "cancel resolves promptly");
+});
+
+test("quick check without a CLI command is a runner error with quick totals", async () => {
+    const Process = createMockProcess();
+    const runner = createRunner({ Process, App: { CliCommand: () => null } });
+    const result = await runner.run(makeModel("fake", "x"), {}, { mode: "quick", quick: QUICK }).promise;
+    assert.equal(result.status, "runner_error");
+    assert.equal(result.reason, "runner_error");
+    assert.equal(result.mode, "quick");
+    assert.equal(result.total, 1);
+    assert.equal(result.tasksTotal, 0);
+    assert.deepEqual(result.quick, QUICK);
+    assert.match(result.message, /OpenCode CLI/);
 });
 
 test("a missing CLI command is reported as a runner error", async () => {

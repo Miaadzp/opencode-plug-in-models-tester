@@ -524,9 +524,10 @@ function clipText(text, max) {
 }
 
 /**
- * Extracts the final integer from a Quick check reply and compares it with the expected sum.
- * Thousands separators (for example "1,402"), markdown emphasis, and surrounding prose are
- * tolerated; the last integer in the reply is treated as the model's final answer.
+ * Extracts the final number from a Quick check reply and compares it with the expected sum.
+ * Thousands separators (for example "1,402"), markdown emphasis, surrounding prose, and
+ * decimal forms of whole numbers (for example "579.0") are tolerated; the last number in
+ * the reply is treated as the model's final answer.
  * @param {string | null | undefined} text
  * @param {number} expected
  * @returns {{ ok: boolean, answered: number | null }}
@@ -539,7 +540,7 @@ function evaluateQuickAnswer(text, expected) {
     let answered = null;
     for (let i = matches.length - 1; i >= 0; i--) {
         const token = matches[i].replace(/,/g, "");
-        if (!/^-?\d+$/.test(token)) {
+        if (!/^-?\d+(?:\.\d+)?$/.test(token)) {
             continue;
         }
         const value = Number(token);

@@ -158,10 +158,14 @@ test("task definitions add up to 41 hidden assertions", () => {
     assert.equal(tasks.TOTAL_ASSERTIONS, 41);
 });
 
-test("evaluateQuickAnswer extracts the final integer and compares it with the expected sum", () => {
+test("evaluateQuickAnswer extracts the final number and compares it with the expected sum", () => {
     assert.deepEqual(classify.evaluateQuickAnswer("1402", 1402), { ok: true, answered: 1402 });
     assert.deepEqual(classify.evaluateQuickAnswer("  **1,402.** ", 1402), { ok: true, answered: 1402 });
     assert.deepEqual(classify.evaluateQuickAnswer("523 + 879 = 1402", 1402), { ok: true, answered: 1402 });
+    assert.deepEqual(classify.evaluateQuickAnswer("579.0", 579), { ok: true, answered: 579 });
+    assert.deepEqual(classify.evaluateQuickAnswer("123 + 456 = 579.00", 579), { ok: true, answered: 579 });
+    assert.deepEqual(classify.evaluateQuickAnswer("1,402.0", 1402), { ok: true, answered: 1402 });
+    assert.deepEqual(classify.evaluateQuickAnswer("579.5", 579), { ok: false, answered: 579.5 });
     assert.deepEqual(classify.evaluateQuickAnswer("The answer is 1401.", 1402), { ok: false, answered: 1401 });
     assert.deepEqual(classify.evaluateQuickAnswer("I cannot help with that.", 1402), { ok: false, answered: null });
     assert.deepEqual(classify.evaluateQuickAnswer("", 1402), { ok: false, answered: null });

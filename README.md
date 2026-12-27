@@ -24,7 +24,7 @@ For every model the plugin shows the exact outcome: a pass with a score, failed 
     ```
     opencode run --model <provider/model> --format json --archived "Reply with only the final number and nothing else. What is <a> + <b>?"
     ```
-    No temporary workspace is created and `--auto` is not passed, so tools are not auto-approved. The question is generated once per run and shared by all models in that run, so results are comparable while answers cannot be memorized. The final integer in the model's reply is compared with the correct sum (thousands separators, markdown emphasis, and surrounding prose are tolerated). At most 3 models run at the same time, each with a 30-second limit.
+    No temporary workspace is created and `--auto` is not passed, so tools are not auto-approved. The question is generated once per run and shared by all models in that run, so results are comparable while answers cannot be memorized. The final number in the model's reply is compared with the correct sum (thousands separators, decimal forms such as `579.0`, markdown emphasis, and surrounding prose are tolerated). At most 3 models run at the same time, each with a 30-second limit.
   - **Full benchmark:** each model gets its own temporary workspace and runs:
     ```
     opencode run --model <provider/model> --format json --auto --archived "<prompt>"
@@ -148,7 +148,7 @@ Copy the contents of the `gui/` folder into a folder named `model-test` inside `
 
 ```bash
 npm install
-npm test          # 31 unit and integration tests against a fake CLI (no network calls)
+npm test          # 34 unit and integration tests against a fake CLI (no network calls)
 npm run typecheck # TypeScript type checking over gui/
 ```
 
@@ -165,7 +165,7 @@ gui/
   selection.js    pure selection, filtering, and catalog helpers
 tests/
   classify.test.mjs  selection.test.mjs  runner.test.mjs
-  fixtures/fake-cli.mjs     fake CLI with success / auth / empty / buggy / slow / quick-ok / quick-wrong / quick-text modes
+  fixtures/fake-cli.mjs     fake CLI with success / auth / empty / buggy / slow / quick-ok / quick-wrong / quick-text / quick-decimal modes
   fixtures/solutions/       correct solutions for the 5 tasks used by the success mode
   helpers/mock-process.mjs  fake Process.Spawn implemented with real child_process
 ```

@@ -25,11 +25,14 @@ if (mode === "auth") {
     process.exit(1);
 }
 
-if (mode === "quick-ok" || mode === "quick-wrong" || mode === "quick-text") {
+if (mode === "quick-ok" || mode === "quick-wrong" || mode === "quick-text" || mode === "quick-decimal") {
     const prompt = process.argv.slice(3).join(" ");
     const match = /What is (\d+) \+ (\d+)\?/.exec(prompt);
     let text = "I am not sure.";
-    if (mode !== "quick-text" && match) {
+    if (mode === "quick-decimal" && match) {
+        const sum = Number(match[1]) + Number(match[2]);
+        text = `${match[1]} + ${match[2]} = ${sum}.0`;
+    } else if (mode !== "quick-text" && match) {
         const sum = Number(match[1]) + Number(match[2]) + (mode === "quick-wrong" ? 1 : 0);
         text = String(sum);
     }

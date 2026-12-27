@@ -3,6 +3,6 @@ id = "model-test"
 name = "Model Test"
 version = "1.0.0"
 contract = "1.22"
-description = "Run real coding tasks with hidden unit tests on the models in your OpenCode model picker"
+description = "Run a quick arithmetic check or a full coding benchmark with hidden tests on the models in your OpenCode model picker"
 entry = "init.js"
 capabilities = ["process"]

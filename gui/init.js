@@ -123,10 +123,11 @@ module.exports = plugin.defineWindow((ctx) => {
      * @param {string} reason
      * @param {string} message
      * @param {"full" | "quick"} [mode]
+     * @param {{ a: number, b: number, expected: number, prompt: string } | null} [quick]
      */
-    function makeSkippedResult(status, reason, message, mode) {
+    function makeSkippedResult(status, reason, message, mode, quick) {
         const info = classify.reasonInfo(reason);
-        const quick = mode === "quick";
+        const isQuick = mode === "quick";
         return {
             ok: false,
             status,
@@ -134,8 +135,8 @@ module.exports = plugin.defineWindow((ctx) => {
             label: info.label,
             title: info.title,
             hint: info.hint,
-            mode: quick ? "quick" : "full",
-            quick: null,
+            mode: isQuick ? "quick" : "full",
+            quick: isQuick && quick ? quick : null,
             message,
             detail: "",
             errorType: "",
@@ -144,9 +145,9 @@ module.exports = plugin.defineWindow((ctx) => {
             score: null,
             percent: null,
             passed: 0,
-            total: quick ? 1 : tasks.TOTAL_ASSERTIONS,
+            total: isQuick ? 1 : tasks.TOTAL_ASSERTIONS,
             tasksPassed: 0,
-            tasksTotal: quick ? 0 : tasks.TASKS.length,
+            tasksTotal: isQuick ? 0 : tasks.TASKS.length,
             tasks: null,
             durationMs: 0,
             modelMs: null,
@@ -249,7 +250,8 @@ module.exports = plugin.defineWindow((ctx) => {
                         "auth",
                         "auth",
                         "Skipped because another model from the same provider failed authentication (401).",
-                        run.mode
+                        run.mode,
+                        run.quick
                     );
                     fire();
                     continue;
@@ -266,7 +268,8 @@ module.exports = plugin.defineWindow((ctx) => {
                         "runner_error",
                         "runner_error",
                         `Unexpected error while running the test: ${err instanceof Error ? err.message : String(err)}`,
-                        run.mode
+                        run.mode,
+                        run.quick
                     );
                 }
             }
@@ -326,7 +329,8 @@ module.exports = plugin.defineWindow((ctx) => {
                 "runner_error",
                 "runner_error",
                 `Unexpected error while running the test: ${err instanceof Error ? err.message : String(err)}`,
-                run.mode
+                run.mode,
+                run.quick
             );
         } finally {
             if (handle) {
@@ -406,7 +410,8 @@ module.exports = plugin.defineWindow((ctx) => {
                     "canceled",
                     "canceled",
                     "The test run was stopped by the user; this model was canceled before it started.",
-                    run.mode
+                    run.mode,
+                    run.quick
                 );
             }
         }

@@ -292,7 +292,8 @@ function headerSection(env, live) {
                 icon: "task",
                 tone: "success",
                 pressed: !quickMode,
-                onPress: () => env.actions.setMode("full"),
+                opacity: state.running ? 0.55 : 1,
+                onPress: state.running ? undefined : () => env.actions.setMode("full"),
             }),
             ui.pill({
                 key: "mt-mode-quick",
@@ -300,7 +301,8 @@ function headerSection(env, live) {
                 icon: "clock",
                 tone: "success",
                 pressed: quickMode,
-                onPress: () => env.actions.setMode("quick"),
+                opacity: state.running ? 0.55 : 1,
+                onPress: state.running ? undefined : () => env.actions.setMode("quick"),
             }),
         ]),
         ui.row({ key: "mt-mode-info", w: "full", gap: 6, align: "center" }, [

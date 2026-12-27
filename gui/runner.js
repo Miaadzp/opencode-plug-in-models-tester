@@ -329,6 +329,8 @@ function createRunner(deps) {
                   ? "tests_failed"
                   : status;
         const info = classify.reasonInfo(reason);
+        const mode = extra && extra.mode === "quick" ? "quick" : "full";
+        const isQuick = mode === "quick";
         /** @type {Record<string, any>} */
         const base = {
             ok: status === "passed",
@@ -337,7 +339,7 @@ function createRunner(deps) {
             label: info.label,
             title: info.title,
             hint: info.hint,
-            mode: "full",
+            mode,
             quick: /** @type {any} */ (null),
             message: "",
             detail: "",
@@ -347,9 +349,9 @@ function createRunner(deps) {
             score: /** @type {number | null} */ (null),
             percent: /** @type {number | null} */ (null),
             passed: 0,
-            total: tasksMod.TOTAL_ASSERTIONS,
+            total: isQuick ? 1 : tasksMod.TOTAL_ASSERTIONS,
             tasksPassed: 0,
-            tasksTotal: tasksMod.TASKS.length,
+            tasksTotal: isQuick ? 0 : tasksMod.TASKS.length,
             tasks: /** @type {any[] | null} */ (null),
             durationMs: Math.max(0, Date.now() - startedAt),
             modelMs: /** @type {number | null} */ (null),
